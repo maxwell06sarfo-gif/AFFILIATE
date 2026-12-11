@@ -1,0 +1,68 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: affiliate
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-affiliate_local}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d affiliate"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+  rabbitmq:
+    image: rabbitmq:4-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-affiliate}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-affiliate_local}
+    volumes:
+      - rabbit-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["dotnet", "/app/Affiliate.Api.dll", "--migrate"]
+    environment: &api-env
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Affiliate: Host=postgres;Database=affiliate;Username=postgres;Password=${POSTGRES_PASSWORD:-affiliate_local};Maximum Pool Size=20
+      Supabase__Url: ${SUPABASE_URL:-}
+      Frontend__Url: ${FRONTEND_URL:-http://localhost:5173}
+      PublicApi__Url: ${PUBLIC_API_URL:-http://localhost:8080}
+      Admin__UserIds__0: ${ADMIN_USER_ID:-}
+      Store__Url: ${STORE_URL:-https://smartcedidigital.com}
+      Affiliate__Currency: GHS
+      RabbitMq__Url: amqp://${RABBITMQ_USER:-affiliate}:${RABBITMQ_PASSWORD:-affiliate_local}@rabbitmq:5672/
+    depends_on:
+      postgres:
+        condition: service_healthy
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment: *api-env
+  gateway:
+    build: infra/nginx
+    environment:
+      PORT: "8080"
+      API_UPSTREAM: api:8080
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - api
+volumes:
+  postgres-data:
+  rabbit-data:
+
+
+

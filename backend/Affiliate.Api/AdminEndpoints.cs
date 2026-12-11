@@ -1,0 +1,125 @@
+using Affiliate.Api.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace Affiliate.Api;
+
+internal static class AdminEndpoints
+{
+    public static void MapAdminEndpoints(this WebApplication app)
+    {
+        var admin = app.MapGroup("/api/admin").RequireAuthorization("admin").RequireRateLimiting("affiliate");
+        admin.MapGet("/access", () => Results.Ok(new { IsAdmin = true }));
+        admin.MapGet("/programs", List);
+        admin.MapPost("/programs", Create);
+        admin.MapPut("/programs/{id:guid}", Update);
+        admin.MapDelete("/programs/{id:guid}", Deactivate);
+    }
+
+    private static async Task<IResult> List(AffiliateDbContext db, AppSettings settings, CancellationToken token,
+        int offset = 0)
+    {
+        if (offset is < 0 or > 100_000)
+            return Results.BadRequest();
+        var programs = await db.Programs.AsNoTracking().Where(x => x.Currency == settings.Currency)
+            .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id)
+            .Skip(offset).Take(200).ToArrayAsync(token);
+        return Results.Ok(programs.Select(program => Format(program, settings)));
+    }
+
+    private static async Task<IResult> Create(ProductInput input, AffiliateDbContext db, AppSettings settings,
+        OfferCache cache, PayhipUrls urls, CancellationToken token)
+    {
+        var error = await Validate(input, db, settings, urls, token);
+        if (error is not null)
+            return error;
+        var program = new AffiliateProgram { Id = Guid.NewGuid(), CreatedAt = DateTimeOffset.UtcNow,
+            Currency = settings.Currency };
+        Apply(program, input);
+        db.Programs.Add(program);
+        try { await db.SaveChangesAsync(token); }
+        catch (DbUpdateException conflict) when (AgentEndpoints.UniqueViolation(conflict))
+        { return Results.Problem("This product slug is in use.", statusCode: 409); }
+        cache.Invalidate();
+        return Results.Json(Format(program, settings), statusCode: 201);
+    }
+
+    private static async Task<IResult> Update(Guid id, ProductInput input, AffiliateDbContext db, AppSettings settings,
+        OfferCache cache, PayhipUrls urls, CancellationToken token)
+    {
+        var program = await db.Programs.FindAsync([id], token);
+        if (program is null || program.Currency != settings.Currency)
+            return Results.NotFound();
+        var error = await Validate(input, db, settings, urls, token);
+        if (error is not null)
+            return error;
+        Apply(program, input);
+        try { await db.SaveChangesAsync(token); }
+        catch (DbUpdateException conflict) when (AgentEndpoints.UniqueViolation(conflict))
+        { return Results.Problem("This product slug is in use.", statusCode: 409); }
+        cache.Invalidate();
+        return Results.Ok(Format(program, settings));
+    }
+
+    private static async Task<IResult> Deactivate(Guid id, AffiliateDbContext db, OfferCache cache, AppSettings settings,
+        CancellationToken token)
+    {
+        var updated = await db.Programs.Where(x => x.Id == id && x.Currency == settings.Currency)
+            .ExecuteUpdateAsync(set => set.SetProperty(x => x.IsActive, false), token);
+        if (updated == 0)
+            return Results.NotFound();
+        cache.Invalidate();
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult?> Validate(ProductInput input, AffiliateDbContext db, AppSettings settings,
+        PayhipUrls urls, CancellationToken token)
+    {
+        if (input.Name?.Trim() is not { Length: > 0 and <= 160 }
+            || input.Description?.Trim() is not { Length: > 0 and <= 2000 }
+            || input.PriceMinor is <= 0 or > 1_000_000_000_000)
+            return Results.Problem("Enter a name, a description, and a positive price in Ghana cedis.",
+                statusCode: 400);
+
+        if (!ReferralEndpoints.IsSlug(input.Slug?.Trim()))
+            return Results.Problem("Enter a lowercase product slug with letters, numbers, or hyphens.", statusCode: 400);
+        if (!ReferralEndpoints.TryProductDestination(input.DestinationUrl, settings.StoreOrigin, out _))
+            return Results.Problem("Enter a product page URL on the Smart Cedi Digital store.", statusCode: 400);
+        if (string.IsNullOrWhiteSpace(input.PayhipProductUrl) || !urls.IsAllowed(input.PayhipProductUrl.Trim()))
+            return Results.Problem("Enter an HTTPS Payhip product URL.", statusCode: 400);
+
+        if (input.PhotoId is { } photoId && !await db.ProductImages.AnyAsync(x => x.Id == photoId, token))
+            return Results.Problem("The uploaded photo was not found.", statusCode: 400);
+        return null;
+    }
+
+    private static void Apply(AffiliateProgram program, ProductInput input)
+    {
+        program.Name = input.Name!.Trim();
+        program.Description = input.Description!.Trim();
+        program.DestinationUrl = input.DestinationUrl?.Trim() ?? "";
+        program.PriceMinor = input.PriceMinor;
+        program.Slug = input.Slug!.Trim();
+        program.PayhipProductUrl = new Uri(input.PayhipProductUrl!.Trim()).AbsoluteUri;
+        program.IsActive = input.IsActive;
+        program.PhotoId = input.PhotoId;
+    }
+
+    private static object Format(AffiliateProgram program, AppSettings settings) => new
+    {
+        program.Id,
+        program.Name,
+        program.Description,
+        program.DestinationUrl,
+        CommissionBasisPoints = program.CommissionBps,
+        program.PriceMinor,
+        program.Currency,
+        program.IsActive,
+        program.Slug,
+        program.PayhipProductUrl,
+        program.PhotoId,
+        PhotoUrl = ProductImages.Url(program.PhotoId, settings)
+    };
+
+    private sealed record ProductInput(string? Name, string? Description, string? DestinationUrl,
+        long PriceMinor, bool IsActive, Guid? PhotoId, string? Slug, string? PayhipProductUrl);
+}

@@ -1,0 +1,32 @@
+# In the nginx http block.
+map $http_cookie $smart_cedi_referral_cookie {
+    default "";
+    "~(?:^|;[[:space:]]*)__Host-smartcedi_ref=(?<smart_cedi_click>[a-fA-F0-9-]{32,36})(?:;|$)"
+        "__Host-smartcedi_ref=$smart_cedi_click";
+}
+
+# In the existing HTTPS server for smartcedidigital.com.
+# Replace the placeholder with the public Render gateway DNS name.
+location ~ ^/(ref/|affiliate/checkout/) {
+    limit_except GET {
+        deny all;
+    }
+
+    proxy_pass https://replace-with-affiliate-gateway.onrender.com;
+    proxy_ssl_server_name on;
+    proxy_ssl_verify on;
+    proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+
+    proxy_set_header Host replace-with-affiliate-gateway.onrender.com;
+    proxy_set_header Cookie $smart_cedi_referral_cookie;
+    proxy_set_header Authorization "";
+    proxy_set_header Forwarded "";
+    proxy_set_header X-Forwarded-For "";
+    proxy_set_header X-Forwarded-Host "";
+    proxy_set_header X-Forwarded-Proto "";
+    proxy_cache off;
+    proxy_redirect off;
+    proxy_connect_timeout 4s;
+    proxy_read_timeout 12s;
+}
+

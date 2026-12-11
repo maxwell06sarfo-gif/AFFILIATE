@@ -1,0 +1,6 @@
+#!/bin/sh
+LOCAL_RESOLVERS=$(awk '/^nameserver / { if ($2 ~ /:/) printf "[%s] ", $2; else printf "%s ", $2 }' /etc/resolv.conf)
+export LOCAL_RESOLVERS
+: "${API_UPSTREAM:?Set API_UPSTREAM to the private API host:port}"
+: "${LOCAL_RESOLVERS:?No nameservers found in /etc/resolv.conf}"
+
