@@ -22,6 +22,8 @@ services:
         sync: false
       - key: Frontend__Url
         sync: false
+      - key: Frontend__AdditionalOrigins__0
+        value: https://smart-cedi-affiliate-hub.vercel.app
       - key: Store__Url
         value: https://smartcedidigital.com
       - key: Affiliate__Currency

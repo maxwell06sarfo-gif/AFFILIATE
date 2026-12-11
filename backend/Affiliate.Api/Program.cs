@@ -26,7 +26,13 @@ if (migrate)
 var connection = config.GetConnectionString("Affiliate")
     ?? throw new InvalidOperationException("Configure the Affiliate connection string.");
 var supabase = RequiredOrigin("Supabase:Url", builder.Environment.IsDevelopment());
-var frontend = RequiredOrigin("Frontend:Url", builder.Environment.IsDevelopment());
+var allowLocalFrontend = builder.Environment.IsDevelopment();
+var frontend = RequiredOrigin("Frontend:Url", allowLocalFrontend);
+var frontendOrigins = config.GetSection("Frontend:AdditionalOrigins").GetChildren()
+    .Select(origin => RequiredOrigin(origin.Path, allowLocalFrontend))
+    .Prepend(frontend)
+    .Distinct(StringComparer.OrdinalIgnoreCase)
+    .ToArray();
 var publicApi = RequiredOrigin("PublicApi:Url", builder.Environment.IsDevelopment());
 var store = RequiredOrigin("Store:Url", builder.Environment.IsDevelopment(), "https://smartcedidigital.com");
 var adminIds = new HashSet<Guid>();
@@ -83,7 +89,7 @@ builder.Services.AddAuthorizationBuilder()
         .RequireAssertion(context => IsRegisteredUser(context.User, out _)).AddRequirements(new ApprovedAgentRequirement()))
     .AddPolicy("admin", policy => policy.RequireAuthenticatedUser().RequireClaim("role", "authenticated")
         .RequireAssertion(context => IsRegisteredUser(context.User, out var id) && adminIds.Contains(id)));
-builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy.WithOrigins(frontend)
+builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy.WithOrigins(frontendOrigins)
     .WithMethods("GET", "POST", "PUT", "DELETE").WithHeaders("authorization", "content-type")));
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
