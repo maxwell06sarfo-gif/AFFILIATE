@@ -135,6 +135,7 @@ app.MapHealthChecks("/health/ready");
 app.MapAffiliateEndpoints();
 app.MapAgentEndpoints();
 app.MapReferralEndpoints();
+app.MapPublicCatalogEndpoints();
 app.MapReconciliationEndpoints();
 app.MapCollaborationEndpoints();
 app.MapAdminEndpoints();
