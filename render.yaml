@@ -1,17 +1,15 @@
 services:
-  - type: pserv
+  - type: web
     name: gild-affiliate-api
     runtime: docker
     region: frankfurt
-    plan: 0.5c-512mb
+    plan: free
     dockerContext: .
     dockerfilePath: ./backend/Dockerfile
-    preDeployCommand: dotnet /app/Affiliate.Api.dll --migrate
+    dockerCommand: sh /app/render-start.sh
+    healthCheckPath: /health/ready
     autoDeployTrigger: commit
-    maxShutdownDelaySeconds: 45
     envVars:
-      - key: PORT
-        value: "8080"
       - key: ASPNETCORE_URLS
         value: http://+:8080
       - key: ASPNETCORE_ENVIRONMENT
@@ -24,31 +22,7 @@ services:
         sync: false
       - key: Frontend__Url
         sync: false
-      - key: PublicApi__Url
-        sync: false
       - key: Store__Url
         value: https://smartcedidigital.com
       - key: Affiliate__Currency
         value: GHS
-      - key: RabbitMq__Url
-        sync: false
-
-  - type: web
-    name: gild-affiliate-gateway
-    runtime: docker
-    region: frankfurt
-    plan: 0.5c-512mb
-    dockerContext: ./infra/nginx
-    dockerfilePath: ./infra/nginx/Dockerfile
-    healthCheckPath: /health/ready
-    autoDeployTrigger: commit
-    envVars:
-      - key: PORT
-        value: "8080"
-      - key: API_UPSTREAM
-        fromService:
-          type: pserv
-          name: gild-affiliate-api
-          property: hostport
-
-

@@ -8,6 +8,7 @@ RUN dotnet publish backend/Affiliate.Api/Affiliate.Api.csproj -c Release --no-re
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.16
 WORKDIR /app
 COPY --from=build /publish .
+COPY backend/render-start.sh /app/render-start.sh
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
 USER $APP_UID
