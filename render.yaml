@@ -3,7 +3,7 @@ services:
     name: gild-affiliate-api
     runtime: docker
     region: frankfurt
-    plan: 1c-2g
+    plan: 0.5c-512mb
     dockerContext: .
     dockerfilePath: ./backend/Dockerfile
     preDeployCommand: dotnet /app/Affiliate.Api.dll --migrate
