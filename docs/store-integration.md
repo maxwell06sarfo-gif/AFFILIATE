@@ -18,10 +18,15 @@ Copy [the Nginx integration example](../infra/store-nginx.conf.example) into the
 
 The `__Host-smartcedi_ref` cookie contains a random click identifier and has a 30-day lifetime. Use HTTPS and preserve its host-only, Secure, HttpOnly and SameSite attributes. A later valid referral replaces the cookie. The Hub resolves the owning agent and current mapping for the product being purchased. This also supports a buyer who arrives at the homepage and later chooses a different product. Suspended agents and expired referrals are ineligible at checkout. These rules belong to the Hub; Payhip’s own affiliate cookie determines its reported commission. [Payhip affiliate attribution](https://help.payhip.com/article/95-affiliates)
 
+## Bundled Smart Cedi storefront
+
+Deploy the TanStack Start app in `smart-cedi-main` as its own storefront service. The storefront reads `GET /api/store/products` from the affiliate API on each catalogue load. Only published, checkout-enabled products appear. The public response contains product display fields. Payhip mappings remain server-side. Set `AFFILIATE_API_URL` on the storefront server if using an API other than the current Render service.
+
+The storefront includes server handlers for `/ref/*` and `/affiliate/checkout/*`. Once its HTTPS address is assigned, set the API's `Store__Url` to that exact origin. In the affiliate admin, set each product's destination to `<store-origin>/products/<slug>`, add the direct Payhip listing, then publish. Add the Payhip affiliate mapping for each agent and product. Unpublished products disappear on the next catalogue load.
+
 ## Staging acceptance
 
 1. In a fresh browser, open a general link and confirm it lands at the actual store homepage. Open a product link and verify the product page. Inspect the cookie’s host, expiry and security flags.
 2. Open two valid referral links from different agents in sequence. Buy a product with mappings for both. Confirm the redirect matches the second agent’s Payhip URL for the checkout product. Repeat with no cookie, an expired attribution, a suspended agent, and a missing mapping.
 3. Run an authorised Payhip test purchase. Match Payhip’s reported affiliate, product, reference and exact commission. Import it, check the dashboard, hold and release it, and approve it.
 4. Confirm a designated manual test Mobile Money payment outside the Hub before recording it. Replaying the same reference must leave only one payout. Check that the confirmed amount and paid status appear in the correct agent workspace.
-

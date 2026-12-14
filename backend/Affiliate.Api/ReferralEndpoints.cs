@@ -22,6 +22,7 @@ internal static class ReferralEndpoints
 
     internal static void MapReferralEndpoints(this WebApplication app)
     {
+        app.MapGet("/api/store/products", Catalogue);
         app.MapGet("/ref/{code}/{slug?}", Refer);
         app.MapGet("/affiliate/checkout/{slug}", Checkout);
         app.MapGet("/r/{code}", () => Results.StatusCode(410));
@@ -99,6 +100,16 @@ internal static class ReferralEndpoints
                                       && link.ProgramId == program.Id
                                   select link.PayhipAffiliateUrl).SingleOrDefaultAsync(token);
         return Results.Redirect(affiliateUrl is not null && urls.IsAllowed(affiliateUrl) ? affiliateUrl : direct);
+    }
+
+    private static async Task<IResult> Catalogue(AffiliateDbContext db, AppSettings settings, PayhipUrls urls, CancellationToken token)
+    {
+        var products = await ActiveProducts(db, settings).OrderBy(x => x.Name).ThenBy(x => x.Id)
+            .Select(x => new { x.Slug, x.Name, x.Description, x.PriceMinor, x.Currency, x.PhotoId, x.PayhipProductUrl })
+            .ToListAsync(token);
+        return Results.Ok(products.Where(x => x.PayhipProductUrl is not null && urls.IsAllowed(x.PayhipProductUrl))
+            .Select(x => new { x.Slug, x.Name, x.Description, x.PriceMinor, x.Currency,
+                PhotoUrl = ProductImages.Url(x.PhotoId, settings) }));
     }
 
     internal static IQueryable<AffiliateProgram> ActiveProducts(AffiliateDbContext db, AppSettings settings) =>
