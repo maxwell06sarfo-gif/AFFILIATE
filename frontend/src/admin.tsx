@@ -48,6 +48,11 @@ export function Admin({ token, embedded = false }: { token: string; embedded?: b
     setNotice(''); setError('')
   }
 
+  function slugFromName(value: string) {
+    return value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, 120).replace(/-+$/, '')
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const values = new FormData(event.currentTarget)
@@ -55,11 +60,13 @@ export function Admin({ token, embedded = false }: { token: string; embedded?: b
     try {
       const name = String(values.get('name')).trim()
       const description = String(values.get('description')).trim()
-      const destinationUrl = String(values.get('destinationUrl')).trim()
-      const slug = String(values.get('slug')).trim()
+      const typedSlug = String(values.get('slug')).trim()
+      const slug = typedSlug || slugFromName(name)
       const payhipProductUrl = String(values.get('payhipProductUrl')).trim()
       const priceMinor = parseHundredths(String(values.get('price')), 'Price')
       if (!name || !description) throw new Error('Enter a product name and description.')
+      if (!slug) throw new Error('Enter a product name or slug that uses letters or numbers.')
+      const destinationUrl = '/products/' + slug
       const file = values.get('photo')
       let photoId = selected?.photoId ?? null
       if (file instanceof File && file.size > 0) {
@@ -116,11 +123,11 @@ export function Admin({ token, embedded = false }: { token: string; embedded?: b
         <form className="form" key={formVersion} onSubmit={save}>
           <label>Product name<input name="name" required maxLength={160} defaultValue={selected?.name} /></label>
           <label>Description<textarea name="description" required maxLength={2000} rows={4} defaultValue={selected?.description} /></label>
-          <label>Smart Cedi store product URL<input name="destinationUrl" type="url" required maxLength={2048} defaultValue={selected?.destinationUrl ?? ''} /></label>
+          <small>The store page address is made for you: /products/ followed by the slug. Leave the slug blank to use the product name.</small>
           <label>Payhip product URL<input name="payhipProductUrl" type="url" required placeholder="https://payhip.com/b/…" maxLength={2048} defaultValue={selected?.payhipProductUrl ?? ''} /></label>
           <div className="form-row">
             <label>Price ({selected?.currency ?? 'GHS'})<input name="price" type="number" required min="0.01" max="10000000000" step="0.01" defaultValue={selected && (selected.priceMinor / 100).toFixed(2)} /></label>
-            <label>Product slug<input name="slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxLength={120} placeholder="study-guide" defaultValue={selected?.slug ?? ''} /></label>
+            <label>Product link name (slug)<input name="slug" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxLength={120} placeholder="Leave blank to use the name" defaultValue={selected?.slug ?? ''} /></label>
           </div>
           <label><span className="label-icon"><ImagePlus size={18} /> Product photo</span>
             {selected?.isActive && selected.photoUrl && <img className="photo-current" src={selected.photoUrl} alt="Current product photo" />}
