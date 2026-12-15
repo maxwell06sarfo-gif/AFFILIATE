@@ -2,11 +2,18 @@ import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Admin, parseHundredths } from './admin'
 import { api, date, errorText, money } from './api'
+import { Brand } from './brand'
+import { Activity, Box, Check, CircleDollarSign, LayoutDashboard, Link2, Settings, Wallet } from './icons'
 import './smart-admin.css'
 
 const sections = ['Overview', 'Agents', 'Products', 'Affiliate Links', 'Payhip Mapping', 'Commissions',
   'Reconciliation', 'Payouts', 'Content Review', 'Messages', 'Performance', 'Settings'] as const
 type Section = typeof sections[number]
+const sectionIcons = {
+  Overview: LayoutDashboard, Agents: Activity, Products: Box, 'Affiliate Links': Link2, 'Payhip Mapping': Link2,
+  Commissions: CircleDollarSign, Reconciliation: Check, Payouts: Wallet, 'Content Review': Check,
+  Messages: Activity, Performance: Activity, Settings,
+} satisfies Record<Section, typeof Activity>
 type AgentState = 'pending' | 'approved' | 'rejected' | 'suspended'
 type CommissionState = 'pending' | 'verified' | 'approved' | 'held' | 'paid'
 type Agent = { id: string; agentCode: string; displayName: string; status: AgentState; payoutPreference?: string | null; createdAt: string; clicks?: number; conversions?: number; paidMinor?: number }
@@ -64,10 +71,15 @@ export function SmartAdmin({ token }: { token: string }) {
     {access.error ? <Feedback error={access.error} retry={refresh} /> : !access.data ? <Loading /> : !access.data.isAdmin
       ? <Feedback error="An administrator account is required." />
       : <div className="smart-admin-layout">
-        <nav className="smart-admin-nav" aria-label="Admin sections">
-          {sections.map((name) => <button type="button" key={name} aria-current={section === name ? 'page' : undefined}
-            onClick={() => setSection(name)}>{name}</button>)}
-        </nav>
+        <aside className="smart-admin-sidebar"><Brand />
+          <nav className="smart-admin-nav" aria-label="Admin sections">
+            {sections.map((name) => {
+              const Icon = sectionIcons[name]
+              return <button type="button" key={name} aria-current={section === name ? 'page' : undefined}
+                onClick={() => setSection(name)}><Icon size={17} />{name}</button>
+            })}
+          </nav>
+        </aside>
         <div className="smart-admin-section" key={section}>
           <h2 className="smart-admin-title">{section}</h2>
           {renderSection()}

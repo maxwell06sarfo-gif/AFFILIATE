@@ -123,13 +123,13 @@ export function AgentDesk({ profile, token, admin, onAccessChanged }: {
         {saved && <div className="notice" role="status"><Check size={17} />{saved}</div>}
         {loading && !dashboard && <p className="panel empty" role="status">Loading your workspace…</p>}
         {section === 'Today' && dashboard && <>
+          <Metrics dashboard={dashboard} />
           <section className="panel hub-feature">
             <div><p className="hub-accent">Your Smart Cedi referral</p><h2>Share your general link</h2><p>Send students to the Smart Cedi homepage. Use a product link when you’re recommending a specific resource.</p>
               <ShareLink url={dashboard.generalLink} sample={preview} onCopy={copy} />
             </div>
             <button className="button secondary" onClick={() => go('Products')}>Browse products <ArrowUpRight size={17} /></button>
           </section>
-          <Metrics dashboard={dashboard} />
           <section className="panel panel-pad"><h2>Recent commissions</h2><CommissionRows rows={commissions.slice(0, 4)} /><button className="button quiet" onClick={() => go('Commission')}>See commissions <ArrowUpRight size={16} /></button></section>
         </>}
         {section === 'Products' && <><label className="hub-search">Search products<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search by name" /></label>
@@ -185,7 +185,7 @@ function CommissionTotals({ dashboard }: { dashboard: HubDashboard }) {
 function CommissionRows({ rows }: { rows: HubCommission[] }) {
   return rows.length === 0 ? <p className="empty">No commissions have been recorded.</p> : <ul className="ledger-list">{rows.map((row) =>
     <li key={row.id}><div><strong>{row.programName ?? 'Payhip sale'}</strong><small>{row.externalReference}{row.createdAt ? ' · ' + date(row.createdAt) : ''}</small>{row.holdReason && <small>{row.holdReason}</small>}</div>
-      <span className="status-chip">{row.holdReason ? 'On hold' : row.status}</span><strong>{money(row.amountMinor, row.currency ?? 'GHS')}</strong></li>)}</ul>
+      <span className="status-chip" data-state={row.holdReason ? 'held' : row.status}>{row.holdReason ? 'On hold' : row.status}</span><strong>{money(row.amountMinor, row.currency ?? 'GHS')}</strong></li>)}</ul>
 }
 
 function Studio({ token, products, productLink }: { token?: string; products: HubProduct[]; productLink: (product: HubProduct) => string }) {

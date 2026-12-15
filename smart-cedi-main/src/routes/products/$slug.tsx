@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { MonitorSmartphone, Printer } from "lucide-react";
+import { ArrowLeft, Download, Eye, MonitorSmartphone, Printer, ShieldCheck } from "lucide-react";
 import { BuyButton } from "@/components/buy-button";
 import { PageShell } from "@/components/layout/page-shell";
+import { ProductCard } from "@/components/product-card";
 import { ProductCover } from "@/components/product-cover";
 import { previewsFor } from "@/data/products";
 import { getPublishedProducts } from "@/lib/catalogue";
@@ -53,14 +54,24 @@ function ProductPage() {
 
   return (
     <PageShell>
-      <section className="mx-auto grid max-w-6xl items-start gap-10 px-5 py-14 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-        <ProductCover name={product.name} group={product.group} cover={product.cover} />
-        <div>
-          <p className="text-xs font-semibold tracking-widest text-emerald-bright uppercase">{product.group}</p>
-          <h1 className="mt-3 font-display text-5xl">{product.name}</h1>
-          <p className="mt-4 text-lg text-muted">{product.tagline}</p>
-          <div className="mt-6">
-            <BuyButton href={product.payhip} price={product.price} slug={product.slug} prominent />
+      <section className="store-section store-product-detail">
+        <Link to="/products" className="store-text-link store-detail-back"><ArrowLeft size={16} aria-hidden="true" /> Back to all products</Link>
+        <div className="store-detail-grid">
+          <div className="store-detail-art">
+            <ProductCover name={product.name} group={product.group} cover={product.cover} priority />
+            {(previews.length > 0 || product.demoVideo) && <a href="#product-previews" className="store-text-link"><Eye size={17} aria-hidden="true" /> Preview product</a>}
+          </div>
+          <div className="store-detail-copy">
+            <p className="store-eyebrow">{product.group} · Digital download</p>
+            <h1>{product.name}</h1>
+            <p className="store-detail-summary">{product.tagline}</p>
+            <div className="store-detail-buy">
+              <BuyButton href={product.payhip} price={product.price} slug={product.slug} prominent />
+            </div>
+            {product.payhip && <ul className="store-trust">
+              <li><ShieldCheck aria-hidden="true" size={16} /> Secure checkout</li>
+              <li><Download aria-hidden="true" size={16} /> Download via Payhip</li>
+            </ul>}
           </div>
         </div>
       </section>
@@ -120,59 +131,24 @@ function ProductPage() {
       </section>
       )}
 
-      {Boolean(product.demoVideo || previews.length || product.walkthrough.length) && (
-      <section className="border-t border-line">
-        <div className="mx-auto max-w-6xl px-5 py-14">
-          <h2 className="font-display text-3xl">Walkthrough</h2>
-          {product.demoVideo ? (
-            <div className="mt-6">
-              <video
-                className="mx-auto w-full max-w-xl rounded-lg border border-line bg-black"
-                controls
-                playsInline
-                preload="metadata"
-                aria-label={`${product.name} product walkthrough`}
-              >
+      {(product.demoVideo || previews.length > 0) && (
+        <section id="product-previews" className="border-t border-line [scroll-margin-top:5rem]">
+          <div className="store-section">
+            <div className="store-section-head"><div><p className="store-eyebrow">A closer look</p><h2>Preview the product.</h2></div></div>
+            {product.demoVideo && (
+              <video className="mb-6 w-full max-w-xl rounded-lg border border-line bg-black" controls playsInline preload="metadata"
+                aria-label={product.name + " product walkthrough"}>
                 <source src={product.demoVideo} type="video/mp4" />
               </video>
-            </div>
-          ) : null}
-          {previews.length > 0 ? (
-            <div className={`${product.demoVideo ? "mt-8" : "mt-6"} grid gap-4 sm:grid-cols-2 lg:grid-cols-3`}>
-              {previews.map((preview) => (
-                <figure key={preview.src} className="overflow-hidden rounded-lg border border-line bg-ink">
-                  <img
-                    src={preview.src}
-                    alt={`${product.name} — ${preview.label}`}
-                    className="w-full bg-ivory object-contain"
-                  />
-                  <figcaption className="border-t border-line px-4 py-3 text-sm text-ivory">{preview.label}</figcaption>
-                </figure>
-              ))}
-            </div>
-          ) : (
-            <>
-              <p className="mt-3 max-w-2xl text-sm text-muted">
-                These frames are reserved for the real page previews. They are labelled so they are not mistaken for
-                the finished product art.
-              </p>
-              <div className="mt-8 grid gap-4 md:grid-cols-3">
-                {product.walkthrough.map((frame, index) => (
-                  <figure key={frame.label} className="overflow-hidden rounded-lg border border-dashed border-line-gold">
-                    <div className="flex aspect-4/3 flex-col justify-between bg-ink-soft p-4">
-                      <span className="text-xs font-semibold tracking-widest text-gold-bright uppercase">
-                        Preview {index + 1} — upload coming
-                      </span>
-                      <span className="font-display text-2xl">{frame.label}</span>
-                    </div>
-                    <figcaption className="border-t border-line px-4 py-3 text-sm text-muted">{frame.detail}</figcaption>
-                  </figure>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-      </section>
+            )}
+            {previews.length > 0 && <div className="store-preview-track" tabIndex={0} role="region" aria-label="Product preview pages">
+              {previews.map((preview) => <figure key={preview.src} className="overflow-hidden rounded-md border border-line bg-ink">
+                <img src={preview.src} alt={product.name + " — " + preview.label} loading="lazy" className="w-full bg-ivory object-contain" />
+                <figcaption className="border-t border-line px-4 py-3 text-sm text-ivory">{preview.label}</figcaption>
+              </figure>)}
+            </div>}
+          </div>
+        </section>
       )}
 
       {Boolean(product.digital || product.printUse) && (
@@ -203,27 +179,16 @@ function ProductPage() {
       </section>
 
       {related.length > 0 && (
-      <section className="border-t border-line bg-surface">
-        <div className="mx-auto max-w-6xl px-5 py-14">
-          <h2 className="font-display text-2xl">Related products</h2>
-          <ul className="mt-4 divide-y divide-line">
-            {related.map((item) => (
-              <li key={item.slug} className="flex items-center justify-between gap-4 py-3">
-                <span className="text-sm">{item.name}</span>
-                <Link
-                  to="/products/$slug"
-                  params={{ slug: item.slug }}
-                  className="inline-flex min-h-11 items-center text-sm font-semibold text-gold-bright"
-                >
-                  View
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
+        <section className="border-t border-line bg-ink-soft">
+          <div className="store-section">
+            <div className="store-section-head"><h2>Related products</h2></div>
+            <div className="store-products-grid">{related.map((item) => <ProductCard key={item.slug} product={item} />)}</div>
+          </div>
+        </section>
       )}
+      {product.payhip && <div className="store-mobile-buy">
+        <BuyButton href={product.payhip} price={product.price} slug={product.slug} compact />
+      </div>}
     </PageShell>
   );
 }
-

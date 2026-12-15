@@ -1,39 +1,23 @@
-import { Logo } from "@/components/logo";
-
 type ProductCoverProps = {
   name: string;
   group: string;
   cover?: string | null;
   className?: string;
+  priority?: boolean;
 };
 
-export function ProductCover({ name, group, cover, className = "" }: ProductCoverProps) {
+export function ProductCover({ name, group, cover, className = "", priority = false }: ProductCoverProps) {
   if (cover) {
-    return (
-      <img
-        src={cover}
-        alt={`${name} official cover`}
-        className={`w-full rounded-lg border border-line bg-ink object-contain ${className}`}
-      />
-    );
+    return <img src={cover} alt={name + " cover"} loading={priority ? "eager" : "lazy"} decoding="async"
+      fetchPriority={priority ? "high" : undefined} className={"store-cover store-cover-image " + className} />;
   }
 
+  const tone = group.toLowerCase().split("").reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % 4;
   return (
-    <div
-      className={`relative flex aspect-3/4 flex-col justify-between overflow-hidden rounded-lg border border-line bg-ink p-5 ${className}`}
-    >
-      <div className="slash-panel absolute inset-0" aria-hidden="true" />
-      <div className="relative flex items-start justify-between gap-3">
-        <Logo decorative className="h-12 w-12" />
-        <span className="rounded-sm border border-line-gold bg-ink/80 px-2 py-1 text-xs font-semibold tracking-widest text-gold-bright uppercase">
-          Cover coming soon
-        </span>
-      </div>
-      <div className="relative">
-        <p className="text-xs font-semibold tracking-widest text-emerald-bright uppercase">{group}</p>
-        <p className="mt-2 font-display text-2xl text-ivory">{name}</p>
-        <p className="mt-3 text-sm text-muted">Official cover has not been uploaded yet.</p>
-      </div>
+    <div className={"store-cover store-cover-fallback store-cover-tone-" + tone + " " + className} aria-hidden="true">
+      <div className="store-cover-top">Smart Cedi</div>
+      <div className="store-cover-art"><span>GH₵</span></div>
+      <div><strong>{name}</strong><small>Your money · Your move</small></div>
     </div>
   );
 }

@@ -1,51 +1,54 @@
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { Search } from "lucide-react";
 import { PageShell } from "@/components/layout/page-shell";
 import { ProductCard } from "@/components/product-card";
-import { GROUPS } from "@/data/products";
 import { getPublishedProducts } from "@/lib/catalogue";
 
 export const Route = createFileRoute("/products/")({
   loader: () => getPublishedProducts(),
-  head: () => ({
-    meta: [
-      { title: "Products — Smart Cedi" },
-      {
-        name: "description",
-        content:
-          "Smart Cedi 2026 Edition, CGPA and CWA semester trackers, weekly, daily and budget planners, workbook and sales tracker.",
-      },
-    ],
-  }),
+  head: () => ({ meta: [
+    { title: "Shop Smart Cedi" },
+    { name: "description", content: "Browse Smart Cedi guides, planners and trackers for Ghanaian students." },
+  ] }),
   component: ProductsPage,
 });
 
 function ProductsPage() {
   const products = Route.useLoaderData();
+  const [search, setSearch] = useState("");
+  const [group, setGroup] = useState<string | null>(null);
+  const groups = [...new Set(products.map((product) => product.group))];
+  const query = search.trim().toLocaleLowerCase();
+  const matches = products.filter((product) => (
+    (!group || group === product.group)
+    && (!query || [product.name, product.summary, product.group].some((value) => value.toLocaleLowerCase().includes(query)))
+  ));
+
   return (
     <PageShell>
-      <header className="mx-auto max-w-6xl px-5 py-14">
-        <p className="text-xs font-semibold tracking-widest text-emerald-bright uppercase">Collection</p>
-        <h1 className="mt-3 font-display text-5xl">Products</h1>
-        <p className="mt-4 max-w-2xl text-muted">
-          Browse Smart Cedi products and buy through Payhip.
-        </p>
-      </header>
-
-      {products.length === 0 && <p className="mx-auto max-w-6xl px-5 pb-14 text-muted">No products are currently published.</p>}
-      {GROUPS.filter((group) => products.some((product) => product.group === group.id)).map((group) => (
-        <section key={group.id} className="border-t border-line">
-          <div className="mx-auto max-w-6xl px-5 py-12">
-            <h2 className="font-display text-3xl">{group.title}</h2>
-            <p className="mt-2 max-w-2xl text-sm text-muted">{group.lede}</p>
-            <div className="mt-8 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-              {products.filter((product) => product.group === group.id).map((product) => (
-                <ProductCard key={product.slug} product={product} />
-              ))}
+      <section className="store-section store-catalogue">
+        <header className="store-page-intro">
+          <p className="store-eyebrow">The Smart Cedi shop</p>
+          <h1>Find your next <em>money move.</em></h1>
+          <p>Practical digital tools made for student budgets and the goals you’re working toward.</p>
+        </header>
+        {products.length > 0 && (
+          <div className="store-filter-row">
+            <label className="store-search" id="search-products">
+              <Search size={18} aria-hidden="true" /><span className="sr-only">Search products</span>
+              <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search guides, planners…" />
+            </label>
+            <div className="store-filters" role="group" aria-label="Product categories">
+              <button type="button" aria-pressed={group === null} onClick={() => setGroup(null)}>All products</button>
+              {groups.map((category) => <button type="button" key={category} aria-pressed={group === category} onClick={() => setGroup(category)}>{category}</button>)}
             </div>
           </div>
-        </section>
-      ))}
+        )}
+        <div className="store-section-head store-list-heading"><h2>{group ?? "All products"}</h2><p role="status">{matches.length} {matches.length === 1 ? "digital tool" : "digital tools"}</p></div>
+        {matches.length > 0 ? <div className="store-products-grid">{matches.map((product) => <ProductCard key={product.slug} product={product} />)}</div>
+          : <p className="store-muted">{products.length ? "No products match your search and filters." : "No products are currently published."}</p>}
+      </section>
     </PageShell>
   );
 }
-

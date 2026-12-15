@@ -15,7 +15,15 @@ import './smart-cedi.css'
 const SmartAdmin = lazy(async () => ({ default: (await import('./smart-admin')).SmartAdmin }))
 
 function Center({ children }: { children: React.ReactNode }) {
-  return <main className="center"><Brand /><section className="panel center-card">{children}</section></main>
+  return <main className="center hub-auth-layout">
+    <aside className="hub-auth-aside" aria-label="About the Affiliate Hub">
+      <Brand />
+      <p className="hub-auth-intro">Share branded product links and track verified commissions.</p>
+    </aside>
+    <div className="hub-auth-main">
+      <section className="panel center-card">{children}</section>
+    </div>
+  </main>
 }
 
 function Heading({ title, sub }: { title: string; sub: string }) {

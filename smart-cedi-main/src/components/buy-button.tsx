@@ -5,10 +5,11 @@ type BuyButtonProps = {
   href: string | null;
   price: string | null;
   prominent?: boolean;
+  compact?: boolean;
   slug?: string;
 };
 
-export function BuyButton({ href, price, prominent = false, slug }: BuyButtonProps) {
+export function BuyButton({ href, price, prominent = false, compact = false, slug }: BuyButtonProps) {
   if (!href) {
     return (
       <div className="flex flex-col items-start gap-2">
@@ -33,7 +34,7 @@ export function BuyButton({ href, price, prominent = false, slug }: BuyButtonPro
           void recordEvent({ data: { visitorKey, eventType: "checkout_start", path: window.location.pathname, productSlug: slug } });
         }}
         className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-gold px-5 text-sm font-semibold text-on-gold transition-colors duration-200 hover:bg-gold-bright ${
-          prominent ? "px-6" : ""
+          compact ? "w-full" : prominent ? "px-6" : ""
         }`}
       >
         Buy on Payhip
@@ -47,3 +48,4 @@ export function BuyButton({ href, price, prominent = false, slug }: BuyButtonPro
     </div>
   );
 }
+
