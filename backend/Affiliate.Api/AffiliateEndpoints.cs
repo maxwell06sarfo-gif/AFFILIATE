@@ -25,9 +25,12 @@ internal static class AffiliateEndpoints
             return Results.Ok(products);
 
         var subject = AgentEndpoints.Subject(user);
+        var automatic = await db.AgentProfiles.Where(agent => agent.Id == subject)
+            .Select(agent => agent.PayhipAffiliateKey != null).SingleAsync(token);
         var programIds = products.Select(product => product.Id).ToArray();
         var configured = await db.Links.AsNoTracking()
-            .Where(link => link.AffiliateId == subject && link.PayhipAffiliateUrl != null && programIds.Contains(link.ProgramId))
+            .Where(link => link.AffiliateId == subject && programIds.Contains(link.ProgramId)
+                && (link.PayhipAffiliateUrl != null || automatic && link.Program.PayhipAutoEligible))
             .Select(link => link.ProgramId).ToListAsync(token);
         var mapped = configured.ToHashSet();
         return Results.Ok(products.Select(product => product with { HasPayhipMapping = mapped.Contains(product.Id) }));
@@ -43,7 +46,8 @@ internal static class AffiliateEndpoints
         var links = await db.Links.AsNoTracking().Where(x => x.AffiliateId == id && x.Program.IsActive && x.Program.DeletedAt == null
                 && x.Program.Slug != null && x.Program.PayhipProductUrl != null)
             .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).Skip(offset).Take(200)
-            .Select(x => new { x.Id, x.ProgramId, x.Program.Slug, x.CreatedAt, HasPayhipMapping = x.PayhipAffiliateUrl != null })
+            .Select(x => new { x.Id, x.ProgramId, x.Program.Slug, x.CreatedAt,
+                HasPayhipMapping = x.PayhipAffiliateUrl != null || profile.PayhipAffiliateKey != null && x.Program.PayhipAutoEligible })
             .ToArrayAsync(token);
         return Results.Ok(links.Select(x => Link(x.Id, x.ProgramId, x.Slug!, x.CreatedAt, profile.AgentCode, x.HasPayhipMapping, settings)));
     }
@@ -58,7 +62,8 @@ internal static class AffiliateEndpoints
         var profile = await db.AgentProfiles.AsNoTracking().SingleAsync(x => x.Id == id, token);
         var link = await AgentEndpoints.EnsureLinkAsync(db, id, program.Id, token);
         return Results.Ok(Link(link.Id, program.Id, program.Slug!, link.CreatedAt, profile.AgentCode,
-            link.PayhipAffiliateUrl is not null, settings));
+            PayhipAutomation.Resolve(link.PayhipAffiliateUrl, program.PayhipProductUrl,
+                program.PayhipAutoEligible, profile.PayhipAffiliateKey) is not null, settings));
     }
 
     private static async Task<IResult> Dashboard(ClaimsPrincipal user, AffiliateDbContext db, AppSettings settings,

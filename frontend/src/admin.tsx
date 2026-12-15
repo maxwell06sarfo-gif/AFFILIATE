@@ -6,7 +6,7 @@ import type { Program } from './api'
 
 type Product = Program & {
   priceMinor: number; currency: string; isActive: boolean; photoId: string | null
-  slug?: string | null; payhipProductUrl?: string | null
+  slug?: string | null; payhipProductUrl?: string | null; payhipAutoEligible?: boolean
 }
 
 export function Admin({ token, embedded = false }: { token: string; embedded?: boolean }) {
@@ -105,6 +105,7 @@ export function Admin({ token, embedded = false }: { token: string; embedded?: b
         destinationUrl,
         slug,
         payhipProductUrl,
+        payhipAutoEligible: values.get('payhipAutoEligible') === 'on',
         priceMinor,
         isActive: values.get('active') === 'on',
         photoId,
@@ -148,6 +149,8 @@ export function Admin({ token, embedded = false }: { token: string; embedded?: b
           <label>Description<textarea name="description" required maxLength={2000} rows={4} defaultValue={selected?.description} /></label>
           <small>The store page address is made for you: /products/ followed by the slug. Leave the slug blank to use the product name.</small>
           <label>Payhip product URL<input name="payhipProductUrl" type="url" required placeholder="https://payhip.com/b/…" maxLength={2048} defaultValue={selected?.payhipProductUrl ?? ''} /></label>
+          <label className="checkbox"><input type="checkbox" name="payhipAutoEligible" defaultChecked={selected?.payhipAutoEligible ?? false} />
+            Enable automatic affiliate mapping for this product (requires a standard Payhip product URL)</label>
           <div className="form-row">
             <label>Price ({selected?.currency ?? 'GHS'})<input name="price" type="number" required min="0.01" max="10000000000" step="0.01" defaultValue={selected && (selected.priceMinor / 100).toFixed(2)} /></label>
             <label>Product link name (slug)<input name="slug" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxLength={120} placeholder="Leave blank to use the name" defaultValue={selected?.slug ?? ''} /></label>

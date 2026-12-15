@@ -16,10 +16,10 @@ const sectionIcons = {
 } satisfies Record<Section, typeof Activity>
 type AgentState = 'pending' | 'approved' | 'rejected' | 'suspended'
 type CommissionState = 'pending' | 'verified' | 'approved' | 'held' | 'paid'
-type Agent = { id: string; agentCode: string; displayName: string; status: AgentState; payoutPreference?: string | null; createdAt: string; clicks?: number; conversions?: number; paidMinor?: number }
+type Agent = { id: string; agentCode: string; displayName: string; status: AgentState; payoutPreference?: string | null; createdAt: string; clicks?: number; conversions?: number; paidMinor?: number; hasPayhipAutoMapping?: boolean }
 type Mapping = { id: string; agentId: string; displayName: string; programId: string; programName: string; code: string;
-  payhipAffiliateUrl: string | null; url?: string }
-type CatalogItem = { id: string; name: string; isActive: boolean }
+  payhipAffiliateUrl: string | null; mappingSource?: 'manual' | 'automatic' | null; url?: string }
+type CatalogItem = { id: string; name: string; isActive: boolean; payhipAutoEligible?: boolean }
 type Commission = { id: string; linkId: string; affiliateId: string; amountMinor: number; currency: string; externalReference: string;
   status: CommissionState; holdReason: string | null; createdAt: string; updatedAt: string; payoutId: string | null;
   requiresAmountReview?: boolean }
@@ -52,9 +52,9 @@ export function SmartAdmin({ token }: { token: string }) {
       case 'Agents': return <Agents token={token} />
       case 'Products': return <Admin token={token} embedded />
       case 'Affiliate Links': return <Links token={token} />
-      case 'Payhip Mapping': return <PayhipMapping token={token} />
+      case 'Payhip Mapping': return <PayhipMapping token={token} openProducts={() => setSection('Products')} />
       case 'Commissions': return <Commissions token={token} />
-      case 'Reconciliation': return <Reconciliation token={token} />
+      case 'Reconciliation': return <Reconciliation token={token} openMapping={() => setSection('Payhip Mapping')} />
       case 'Payouts': return <Payouts token={token} />
       case 'Content Review': return <Resources token={token} kind="content" />
       case 'Messages': return <Resources token={token} kind="message" />
@@ -124,11 +124,11 @@ function Pages({ page, disabled }: { page: ReturnType<typeof useAdminPage<unknow
   </div>
 }
 
-function PagedPicker<T extends { id: string }>({ path, token, label, placeholder, chosen, choose, describe, include, disabled }: {
+function PagedPicker<T extends { id: string }>({ path, token, label, placeholder, chosen, choose, describe, include, disabled, empty, revision }: {
   path: string; token: string; label: string; placeholder: string; chosen?: T; choose: (item: T | undefined) => void;
-  describe: (item: T) => string; include?: (item: T) => boolean; disabled?: boolean;
+  describe: (item: T) => string; include?: (item: T) => boolean; disabled?: boolean; empty?: ReactNode; revision?: number;
 }) {
-  const page = useAdminPage<T>(path, token)
+  const page = useAdminPage<T>(path, token, revision)
   const options = page.query.data?.filter(include ?? (() => true)) ?? []
   if (chosen && !options.some((item) => item.id === chosen.id)) options.unshift(chosen)
   return <div className="smart-admin-picker">
@@ -136,6 +136,7 @@ function PagedPicker<T extends { id: string }>({ path, token, label, placeholder
       choose(options.find((item) => item.id === event.target.value))
     }}><option value="">{placeholder}</option>{options.map((item) => <option key={item.id} value={item.id}>{describe(item)}</option>)}</select></label>
     <Feedback error={page.query.error} />
+    {page.query.data && options.length === 0 && empty && <div className="smart-admin-picker-empty">{empty}</div>}
     <Pages page={page} disabled={disabled} />
   </div>
 }
@@ -232,7 +233,8 @@ function Links({ token }: { token: string }) {
   return <section className="panel smart-admin-panel"><Records {...links.query} empty="No agent links have been assigned.">{(rows) => <ul className="smart-admin-records">
     {rows.map((link) => <li key={link.id}><div><strong>{link.programName}</strong><small>{link.displayName} · {link.code}</small></div>
       {link.url && <a className="button secondary" href={link.url} target="_blank" rel="noopener noreferrer">Open share link</a>}
-      {link.payhipAffiliateUrl ? <a className="button secondary" href={link.payhipAffiliateUrl} target="_blank" rel="noopener noreferrer">Open Payhip URL</a>
+      {link.payhipAffiliateUrl ? <><span className="smart-admin-muted">{link.mappingSource === 'automatic' ? 'Automatic' : 'Manual'}</span>
+        <a className="button secondary" href={link.payhipAffiliateUrl} target="_blank" rel="noopener noreferrer">Open Payhip URL</a></>
         : <span className="smart-admin-muted">Mapping needed</span>}</li>)}
   </ul>}</Records><Pages page={links} /></section>
 }
@@ -305,7 +307,7 @@ function Resources({ token, kind }: { token: string; kind: 'content' | 'message'
   </div>
 }
 
-function PayhipMapping({ token }: { token: string }) {
+function PayhipMapping({ token, openProducts }: { token: string; openProducts: () => void }) {
   const [agent, setAgent] = useState<Agent>()
   const [product, setProduct] = useState<CatalogItem>()
   const [revision, setRevision] = useState(0)
@@ -315,34 +317,99 @@ function PayhipMapping({ token }: { token: string }) {
   const links = useAdminQuery<Mapping[]>(agent && product ? `/api/admin/links?agentId=${agent.id}&programId=${product.id}` : null, token, revision)
   const existing = links.data?.[0]
   const canEdit = Boolean(links.data)
+  const hasManual = Boolean(existing?.payhipAffiliateUrl && existing.mappingSource !== 'automatic')
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function saveManual(payhipAffiliateUrl: string | null) {
     if (!agent || !product) return
-    const payhipAffiliateUrl = String(new FormData(event.currentTarget).get('url')).trim()
     setBusy(true); setError(''); setNotice('')
     try {
       await api(`/api/admin/agents/${agent.id}/programs/${product.id}/payhip`, token, { payhipAffiliateUrl }, undefined, 'PUT')
-      setNotice('Payhip affiliate link saved.')
+      setNotice(payhipAffiliateUrl ? 'Manual Payhip link saved.' : 'Manual link removed. Eligible products can use the automatic mapping.')
       setRevision((value) => value + 1)
     } catch (failure) { setError(errorText(failure)) }
     finally { setBusy(false) }
   }
 
-  return <section className="panel smart-admin-panel"><p>Copy the affiliate URL from Payhip for this agent and product.</p>
+  async function saveAutomatic(affiliateUrl: string | null, allProductsConfirmed: boolean, form?: HTMLFormElement) {
+    if (!agent) return
+    setBusy(true); setError(''); setNotice('')
+    try {
+      await api<void>(`/api/admin/agents/${agent.id}/payhip`, token, { affiliateUrl, allProductsConfirmed }, undefined, 'PUT')
+      form?.reset()
+      setAgent({ ...agent, hasPayhipAutoMapping: Boolean(affiliateUrl) })
+      setNotice(affiliateUrl ? 'Automatic Payhip mapping enabled for this agent.' : 'Automatic mapping removed. Manual product links are still active.')
+      setRevision((value) => value + 1)
+    } catch (failure) { setError(errorText(failure)) }
+    finally { setBusy(false) }
+  }
+
+  function pickAgent(next?: Agent) {
+    setAgent(next)
+    setError('')
+    setNotice('')
+  }
+
+  return <div className="smart-admin-stack">
+    <section className="panel smart-admin-panel">
+      <PagedPicker path="/api/admin/agents?status=approved" token={token} label="Agent" placeholder="Select an approved agent"
+        chosen={agent} choose={pickAgent} describe={(item) => `${item.displayName} · ${item.agentCode}`} disabled={busy} revision={revision}
+        empty={<p>No approved agents on this page. Approve an agent in Agents before assigning Payhip links.</p>} />
+    </section>
     <Feedback error={error || links.error} notice={notice} retry={links.error ? () => setRevision((value) => value + 1) : undefined} />
-    <form className="form" onSubmit={save}>
-      <div className="form-row">
-        <PagedPicker path="/api/admin/agents?status=approved" token={token} label="Agent" placeholder="Select an approved agent"
-          chosen={agent} choose={setAgent} describe={(item) => `${item.displayName} · ${item.agentCode}`} disabled={busy} />
+    {!agent ? <p className="panel empty">Select an approved agent to set up automatic mapping or a manual product link.</p> : <>
+      <section className="panel smart-admin-panel">
+        <h3>Automatic mapping</h3>
+        <p>Use one Payhip affiliate link for all eligible products. In Payhip, allow this affiliate to promote all products. In Smart Cedi, enable automatic mapping on each eligible product.</p>
+        <div className="smart-admin-actions">
+          <button type="button" className="button quiet" disabled={busy} onClick={openProducts}>Open products</button>
+          <a href="https://help.payhip.com/article/214-becoming-an-affiliate" target="_blank" rel="noopener noreferrer">Find affiliate links in Payhip</a>
+        </div>
+        {agent.hasPayhipAutoMapping && <p className="smart-admin-mapping-state">Automatic mapping is enabled for this agent.</p>}
+        <form className="form" key={agent.id + String(agent.hasPayhipAutoMapping)} onSubmit={(event) => {
+          event.preventDefault()
+          const form = event.currentTarget
+          const data = new FormData(form)
+          void saveAutomatic(String(data.get('affiliateUrl')).trim(), data.get('allProductsConfirmed') === 'on', form)
+        }}>
+          <label>Affiliate link from Payhip<input name="affiliateUrl" type="url" required maxLength={2048}
+            placeholder="https://payhip.com/b/product/affiliate-key" disabled={busy} /></label>
+          <label className="checkbox smart-admin-mapping-confirmation"><input name="allProductsConfirmed" type="checkbox" required disabled={busy} />
+            I confirmed that this agent can promote all products in Payhip.</label>
+          <div className="smart-admin-actions">
+            <button className="button primary" disabled={busy}>{agent.hasPayhipAutoMapping ? 'Replace automatic mapping' : 'Enable automatic mapping'}</button>
+            {agent.hasPayhipAutoMapping && <button type="button" className="button secondary" disabled={busy} onClick={() => {
+              if (window.confirm('Remove automatic mapping for this agent? Product links without a manual override will use the regular Payhip checkout.'))
+                void saveAutomatic(null, false)
+            }}>Remove automatic mapping</button>}
+          </div>
+        </form>
+      </section>
+      <section className="panel smart-admin-panel">
+        <h3>Manual product link</h3>
+        <p>Copy the affiliate URL for this agent and product from Payhip. A manual link takes priority over automatic mapping.</p>
+        <form className="form" onSubmit={(event) => {
+          event.preventDefault()
+          void saveManual(String(new FormData(event.currentTarget).get('url')).trim())
+        }}>
         <PagedPicker path="/api/admin/programs" token={token} label="Product" placeholder="Select a product"
-          chosen={product} choose={setProduct} describe={(item) => item.name} include={(item) => item.isActive} disabled={busy} />
-      </div>
-      <label>Payhip affiliate URL<input key={(agent?.id ?? '') + (product?.id ?? '') + (existing?.payhipAffiliateUrl ?? '')} name="url" type="url" required maxLength={2048}
-        placeholder="https://payhip.com/…" defaultValue={existing?.payhipAffiliateUrl ?? ''} disabled={busy || !canEdit} /></label>
-      <button className="button primary" disabled={busy || !canEdit}>{busy ? 'Saving…' : 'Save mapping'}</button>
-    </form>
-  </section>
+          chosen={product} choose={(next) => { setProduct(next); setError(''); setNotice('') }}
+          describe={(item) => item.payhipAutoEligible ? item.name + ' · Automatic eligible' : item.name}
+          include={(item) => item.isActive} disabled={busy}
+          empty={<p>No published products on this page. Open Products to publish a Payhip product.</p>} />
+        {canEdit && <p className="smart-admin-mapping-state">{hasManual ? 'A manual link is active.' :
+          existing?.mappingSource === 'automatic' ? 'This product currently uses automatic mapping.' :
+            'This product has no Payhip affiliate link for the selected agent.'}</p>}
+        <label>Payhip affiliate URL<input key={[agent.id, product?.id, existing?.mappingSource, existing?.payhipAffiliateUrl].join('|')}
+          name="url" type="url" required maxLength={2048} placeholder="https://payhip.com/b/product/affiliate-key"
+          defaultValue={hasManual ? existing?.payhipAffiliateUrl ?? '' : ''} disabled={busy || !canEdit} /></label>
+        <div className="smart-admin-actions">
+          <button className="button primary" disabled={busy || !canEdit}>Save manual link</button>
+          {hasManual && <button type="button" className="button secondary" disabled={busy} onClick={() => void saveManual(null)}>Remove manual link</button>}
+        </div>
+        </form>
+      </section>
+    </>}
+  </div>
 }
 
 function Commissions({ token }: { token: string }) {
@@ -391,7 +458,13 @@ function Commissions({ token }: { token: string }) {
   </section>
 }
 
-function Reconciliation({ token }: { token: string }) {
+function Reconciliation({ token, openMapping }: { token: string; openMapping: () => void }) {
+  const [reference, setReference] = useState('')
+  const [offset, setOffset] = useState(0)
+  const [revision, setRevision] = useState(0)
+  const inbox = useAdminQuery<{ configured: boolean; rows: {
+    transactionId: string; product?: string; soldAt: string; status: string; flags: string[]
+  }[] }>('/api/admin/payhip/inbox?offset=' + offset, token, revision)
   const [mapping, setMapping] = useState<Mapping>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -413,24 +486,51 @@ function Reconciliation({ token }: { token: string }) {
         holdReason: holdReason || null, reportedAt: time ? new Date(time).toISOString() : null,
       })
       setNotice(`${saved.externalReference} recorded as ${saved.status}.`)
-      form.reset(); setMapping(undefined)
+      form.reset(); setMapping(undefined); setReference('')
+      setRevision(value => value + 1)
     } catch (failure) { setError(errorText(failure)) }
     finally { setBusy(false) }
   }
 
-  return <section className="panel smart-admin-panel"><p>Match each sale in the Payhip report to an agent link. Enter the exact commission reported by Payhip in GHS.</p>
+  return <div className="form">
+    <section className="panel smart-admin-panel">
+      <h3>Payhip sales for review</h3>
+      <Feedback error={inbox.error} />
+      {inbox.data && !inbox.data.configured && <p>Automatic sales alerts need a Payhip webhook key on the API. You can still import the commission report below.</p>}
+      {inbox.data?.configured && !inbox.data.rows.length && <p>No sales on this page need review.</p>}
+      <ul className="smart-admin-records">{inbox.data?.rows.map(row =>
+        <li key={row.transactionId}>
+          <div><strong>{row.product ?? 'Check product in Payhip'}</strong>
+            <small>{row.transactionId} · {date(row.soldAt)} · {row.status}</small>
+            {row.flags.length > 0 && <small>{row.flags.join(', ').replaceAll('_', ' ')}</small>}
+          </div>
+          {row.status === 'open' && <button type="button" className="button secondary" disabled={busy}
+            onClick={() => { setReference(row.transactionId); setMapping(undefined); setNotice(''); setError('') }}>
+            {reference === row.transactionId ? 'Selected' : 'Use reference'}
+          </button>}
+        </li>)}</ul>
+      <div className="smart-admin-actions">
+        {offset > 0 && <button className="button secondary" onClick={() => setOffset(offset - 50)}>Previous</button>}
+        <button className="button secondary" onClick={() => setRevision(value => value + 1)}>Refresh sales</button>
+        {inbox.data?.rows.length === 50 && <button className="button secondary" onClick={() => setOffset(offset + 50)}>Next</button>}
+      </div>
+    </section>
+    <CommissionImport token={token} onImported={() => setRevision(value => value + 1)} />
+    <section className="panel smart-admin-panel"><p>Match each sale in the Payhip report to an agent link. Enter the exact commission reported by Payhip in GHS.</p>
     <Feedback error={error} notice={notice} />
     <form className="form" onSubmit={reconcile}>
       <PagedPicker path="/api/admin/links" token={token} label="Agent and product" placeholder="Select a mapped affiliate link"
         chosen={mapping} choose={setMapping} include={(item) => Boolean(item.payhipAffiliateUrl)}
-        describe={(item) => `${item.displayName} · ${item.programName} · ${item.code}`} disabled={busy} />
-      <div className="form-row"><label>Payhip sale reference<input name="reference" required maxLength={128} /></label>
+        describe={(item) => `${item.displayName} · ${item.programName} · ${item.code}`} disabled={busy}
+        empty={<><p>No mapped affiliate links on this page. Set up a Payhip link before recording a sale.</p>
+          <button type="button" className="button secondary" onClick={openMapping}>Open Payhip Mapping</button></>} />
+      <div className="form-row"><label>Payhip sale reference<input name="reference" value={reference} onChange={event => setReference(event.target.value)} required maxLength={128} /></label>
         <label>Payhip commission (GHS)<input name="amount" type="number" required min="0.01" step="0.01" /></label></div>
       <label>Payhip sale date and time (optional, local time)<input name="reportedAt" type="datetime-local" /></label>
       <label>Hold reason (optional)<textarea name="holdReason" rows={2} maxLength={400} placeholder="Add a reason if the sale needs a refund hold" /></label>
       <button className="button primary" disabled={busy || !mapping}>{busy ? 'Recording…' : 'Record Payhip sale'}</button>
     </form>
-  </section>
+  </section></div>
 }
 
 function Payouts({ token }: { token: string }) {
@@ -532,3 +632,4 @@ function Performance({ token }: { token: string }) {
   </div>
 }
 
+import { CommissionImport } from './CommissionImport'

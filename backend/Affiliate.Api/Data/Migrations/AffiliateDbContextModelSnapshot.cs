@@ -145,6 +145,10 @@ namespace Affiliate.Api.Data.Migrations
                         .HasColumnType("character varying(160)")
                         .HasColumnName("name");
 
+                    b.Property<bool>("PayhipAutoEligible")
+                        .HasColumnType("boolean")
+                        .HasColumnName("payhip_auto_eligible");
+
                     b.Property<string>("PayhipProductUrl")
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)")
@@ -212,6 +216,11 @@ namespace Affiliate.Api.Data.Migrations
                         .HasColumnType("character varying(160)")
                         .HasColumnName("display_name");
 
+                    b.Property<string>("PayhipAffiliateKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("payhip_affiliate_key");
+
                     b.Property<string>("PayoutPreference")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
@@ -235,6 +244,10 @@ namespace Affiliate.Api.Data.Migrations
 
                     b.HasIndex("AgentCode")
                         .IsUnique();
+
+                    b.HasIndex("PayhipAffiliateKey")
+                        .IsUnique()
+                        .HasFilter("payhip_affiliate_key is not null");
 
                     b.HasIndex("Status", "CreatedAt", "Id");
 
@@ -503,6 +516,113 @@ namespace Affiliate.Api.Data.Migrations
                             t.HasCheckConstraint("outbox_attempts_nonnegative", "attempts >= 0");
 
                             t.HasCheckConstraint("outbox_lease_complete", "(lease_id is null) = (lease_until is null)");
+                        });
+                });
+
+            modelBuilder.Entity("Affiliate.Api.Data.PayhipSale", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("AmountMinor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount_minor");
+
+                    b.Property<Guid?>("CommissionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("commission_id");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.PrimitiveCollection<string[]>("Flags")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("flags");
+
+                    b.Property<int>("ItemCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("item_count");
+
+                    b.Property<string>("Items")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("items");
+
+                    b.Property<Guid?>("ProgramId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("program_id");
+
+                    b.Property<bool>("PromotedByAffiliate")
+                        .HasColumnType("boolean")
+                        .HasColumnName("promoted_by_affiliate");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.Property<DateTimeOffset?>("RefundedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("refunded_at");
+
+                    b.Property<long>("RefundedMinor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("refunded_minor");
+
+                    b.Property<string>("ReviewNote")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("review_note");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<Guid?>("ReviewedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewed_by");
+
+                    b.Property<DateTimeOffset>("SoldAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sold_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("TransactionId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("transaction_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CommissionId")
+                        .IsUnique()
+                        .HasFilter("commission_id is not null");
+
+                    b.HasIndex("ProgramId");
+
+                    b.HasIndex("Status", "SoldAt", "Id");
+
+                    b.ToTable("payhip_sales", "affiliate", t =>
+                        {
+                            t.HasCheckConstraint("payhip_sales_amounts_valid", "amount_minor >= 0 and refunded_minor >= 0");
+                            t.HasCheckConstraint("payhip_sales_currency_valid", "currency ~ '^[A-Z]{3}$'");
+                            t.HasCheckConstraint("payhip_sales_matched_has_commission", "status <> 'matched' or commission_id is not null");
+                            t.HasCheckConstraint("payhip_sales_status_valid", "status in ('no_action','open','matched','dismissed')");
                         });
                 });
 
@@ -781,6 +901,19 @@ namespace Affiliate.Api.Data.Migrations
                     b.Navigation("Link");
 
                     b.Navigation("Payout");
+                });
+
+            modelBuilder.Entity("Affiliate.Api.Data.PayhipSale", b =>
+                {
+                    b.HasOne("Affiliate.Api.Data.ManualCommission", null)
+                        .WithMany()
+                        .HasForeignKey("CommissionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Affiliate.Api.Data.AffiliateProgram", null)
+                        .WithMany()
+                        .HasForeignKey("ProgramId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Affiliate.Api.Data.Payment", b =>

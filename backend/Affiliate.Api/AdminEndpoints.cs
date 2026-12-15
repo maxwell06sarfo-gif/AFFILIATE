@@ -35,10 +35,15 @@ internal static class AdminEndpoints
         var program = new AffiliateProgram { Id = Guid.NewGuid(), CreatedAt = DateTimeOffset.UtcNow,
             Currency = settings.Currency };
         Apply(program, input);
+        await using var transaction = await db.Database.BeginTransactionAsync(token);
+        await PayhipAutomation.LockAsync(db, token);
         db.Programs.Add(program);
         try { await db.SaveChangesAsync(token); }
         catch (DbUpdateException conflict) when (AgentEndpoints.UniqueViolation(conflict))
         { return Results.Problem("This product slug is in use.", statusCode: 409); }
+        if (program.PayhipAutoEligible && program.IsActive)
+            await PayhipAutomation.EnsureLinksAsync(db, null, program.Id, token);
+        await transaction.CommitAsync(token);
         cache.Invalidate();
         return Results.Json(Format(program, settings), statusCode: 201);
     }
@@ -46,17 +51,24 @@ internal static class AdminEndpoints
     private static async Task<IResult> Update(Guid id, ProductInput input, AffiliateDbContext db, AppSettings settings,
         OfferCache cache, PayhipUrls urls, CancellationToken token)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(token);
+        await PayhipAutomation.LockAsync(db, token);
         var program = await db.Programs.FindAsync([id], token);
         if (program is null || program.Currency != settings.Currency || program.DeletedAt.HasValue)
             return Results.NotFound();
         var error = await Validate(input, db, settings, urls, token);
         if (error is not null)
             return error;
+        if ((input.PayhipAutoEligible ?? program.PayhipAutoEligible) && !PayhipAutomation.TryProduct(input.PayhipProductUrl?.Trim(), out _))
+            return Results.Problem("Automatic mapping requires a Payhip product URL in the form https://payhip.com/b/PRODUCT.", statusCode: 400);
         Apply(program, input);
         try { await db.SaveChangesAsync(token); }
         catch (DbUpdateConcurrencyException) { return Results.NotFound(); }
         catch (DbUpdateException conflict) when (AgentEndpoints.UniqueViolation(conflict))
         { return Results.Problem("This product slug is in use.", statusCode: 409); }
+        if (program.PayhipAutoEligible && program.IsActive)
+            await PayhipAutomation.EnsureLinksAsync(db, null, program.Id, token);
+        await transaction.CommitAsync(token);
         cache.Invalidate();
         return Results.Ok(Format(program, settings));
     }
@@ -89,6 +101,8 @@ internal static class AdminEndpoints
             return Results.Problem("Enter a product page URL on the Smart Cedi Digital store.", statusCode: 400);
         if (string.IsNullOrWhiteSpace(input.PayhipProductUrl) || !urls.IsAllowed(input.PayhipProductUrl.Trim()))
             return Results.Problem("Enter an HTTPS Payhip product URL.", statusCode: 400);
+        if (input.PayhipAutoEligible == true && !PayhipAutomation.TryProduct(input.PayhipProductUrl.Trim(), out _))
+            return Results.Problem("Automatic mapping requires a Payhip product URL in the form https://payhip.com/b/PRODUCT.", statusCode: 400);
 
         if (input.PhotoId is { } photoId && !await db.ProductImages.AnyAsync(x => x.Id == photoId, token))
             return Results.Problem("The uploaded photo was not found.", statusCode: 400);
@@ -103,6 +117,7 @@ internal static class AdminEndpoints
         program.PriceMinor = input.PriceMinor;
         program.Slug = input.Slug!.Trim();
         program.PayhipProductUrl = new Uri(input.PayhipProductUrl!.Trim()).AbsoluteUri;
+        program.PayhipAutoEligible = input.PayhipAutoEligible ?? program.PayhipAutoEligible;
         program.IsActive = input.IsActive;
         program.PhotoId = input.PhotoId;
     }
@@ -119,10 +134,11 @@ internal static class AdminEndpoints
         program.IsActive,
         program.Slug,
         program.PayhipProductUrl,
+        program.PayhipAutoEligible,
         program.PhotoId,
         PhotoUrl = ProductImages.Url(program.PhotoId, settings)
     };
 
     private sealed record ProductInput(string? Name, string? Description, string? DestinationUrl,
-        long PriceMinor, bool IsActive, Guid? PhotoId, string? Slug, string? PayhipProductUrl);
+        long PriceMinor, bool IsActive, Guid? PhotoId, string? Slug, string? PayhipProductUrl, bool? PayhipAutoEligible);
 }

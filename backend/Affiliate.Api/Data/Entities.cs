@@ -2,6 +2,7 @@ namespace Affiliate.Api.Data;
 
 public sealed class AffiliateProgram
 {
+    public bool PayhipAutoEligible { get; set; }
     public DateTimeOffset? DeletedAt { get; set; }
     public Guid Id { get; set; }
     public string Name { get; set; } = "";

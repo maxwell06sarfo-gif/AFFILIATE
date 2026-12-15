@@ -2,6 +2,8 @@ namespace Affiliate.Api.Data;
 
 public sealed class AgentProfile
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? PayhipAffiliateKey { get; set; }
     public Guid Id { get; set; }
     public string AgentCode { get; set; } = "";
     public string DisplayName { get; set; } = "";

@@ -24,6 +24,8 @@ internal static class SmartCediDbModel
             entity.Property(x => x.Status).HasMaxLength(20);
             entity.Property(x => x.PayoutPreference).HasMaxLength(40);
             entity.HasIndex(x => x.AgentCode).IsUnique();
+            entity.Property(x => x.PayhipAffiliateKey).HasMaxLength(64);
+            entity.HasIndex(x => x.PayhipAffiliateKey).IsUnique().HasFilter("payhip_affiliate_key is not null");
             entity.HasIndex(x => new { x.Status, x.CreatedAt, x.Id });
         });
 

@@ -137,6 +137,7 @@ app.MapAgentEndpoints();
 app.MapReferralEndpoints();
 app.MapPublicCatalogEndpoints();
 app.MapReconciliationEndpoints();
+app.MapPayhipInbox();
 app.MapCollaborationEndpoints();
 app.MapAdminEndpoints();
 app.MapProductImages();

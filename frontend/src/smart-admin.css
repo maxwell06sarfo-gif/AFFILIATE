@@ -254,3 +254,24 @@
   .admin-chart-bars li:has(.button) { grid-template-columns: minmax(0, 1fr); }
   .admin-chart-bars .button { grid-column: 1; grid-row: auto; justify-self: start; }
 }
+.smart-admin-picker-empty {
+  display: grid;
+  justify-items: start;
+  gap: .65rem;
+  padding-block: .7rem;
+  color: var(--muted);
+}
+
+.smart-admin-mapping-state {
+  color: var(--gold);
+  font-size: .875rem;
+}
+
+.smart-admin .smart-admin-mapping-confirmation {
+  align-items: start;
+}
+
+.smart-admin-mapping-confirmation input {
+  flex: none;
+  margin-top: .18rem;
+}

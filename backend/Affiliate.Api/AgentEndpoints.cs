@@ -34,6 +34,7 @@ internal static class AgentEndpoints
         var admin = app.MapGroup("/api/admin").RequireAuthorization("admin").RequireRateLimiting("affiliate");
         admin.MapGet("/agents", List);
         admin.MapPut("/agents/{id:guid}/status", ChangeStatus);
+        admin.MapPut("/agents/{id:guid}/payhip", ConfigureAutomaticMapping);
         admin.MapGet("/links", Mappings);
         admin.MapPut("/links/{id:guid}/payhip", UpdateMapping);
         admin.MapPut("/agents/{id:guid}/programs/{programId:guid}/payhip", UpsertMapping);
@@ -79,6 +80,7 @@ internal static class AgentEndpoints
         var profiles = await db.AgentProfiles.AsNoTracking().Where(x => status == null || x.Status == status)
             .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).Skip(offset).Take(200)
             .Select(x => new { x.Id, x.AgentCode, x.DisplayName, x.Status, x.PayoutPreference, x.CreatedAt, x.ReviewedAt,
+                HasPayhipAutoMapping = x.PayhipAffiliateKey != null,
                 Clicks = db.ReferralClicks.LongCount(click => click.AffiliateId == x.Id),
                 Conversions = db.ManualCommissions.LongCount(commission => commission.AffiliateId == x.Id
                     && (commission.Status == "verified" || commission.Status == "approved" || commission.Status == "paid")),
@@ -86,6 +88,51 @@ internal static class AgentEndpoints
                     && commission.Status == "paid").Sum(commission => commission.AmountMinor) })
             .ToArrayAsync(token);
         return Results.Ok(profiles);
+    }
+
+    private static async Task<IResult> ConfigureAutomaticMapping(Guid id, AutomaticMappingInput input,
+        AffiliateDbContext db, CancellationToken token)
+    {
+        string? key = null;
+        string? productCode = null;
+        if (input.AffiliateUrl is not null)
+        {
+            if (!input.AllProductsConfirmed || !PayhipAutomation.TryAffiliate(input.AffiliateUrl.Trim(), out productCode, out key))
+                return Results.Problem("Paste a Payhip product affiliate link and confirm access to all eligible products.", statusCode: 400);
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(token);
+        await PayhipAutomation.LockAsync(db, token);
+        if (key is not null)
+        {
+            var proofUrls = await db.Programs.AsNoTracking().Where(product => product.DeletedAt == null
+                && product.Currency == "GHS" && product.PayhipProductUrl != null)
+                .Select(product => product.PayhipProductUrl).ToListAsync(token);
+            if (!proofUrls.Any(url => PayhipAutomation.TryProduct(url, out var code) && code == productCode))
+                return Results.Problem("The Payhip affiliate link must reference an existing catalog product.", statusCode: 400);
+
+            var otherUrls = await db.Links.AsNoTracking().Where(link => link.AffiliateId != id && link.PayhipAffiliateUrl != null
+                    && (link.PayhipAffiliateUrl.EndsWith("/" + key) || link.PayhipAffiliateUrl.EndsWith("/" + key + "/")))
+                .Select(link => link.PayhipAffiliateUrl).ToListAsync(token);
+            if (otherUrls.Any(url => PayhipAutomation.TryAffiliate(url, out _, out var usedKey) && usedKey == key))
+                return Results.Problem("This Payhip affiliate key belongs to another agent mapping.", statusCode: 409);
+        }
+
+        try
+        {
+            var updated = await db.AgentProfiles.Where(x => x.Id == id && (key == null || x.Status == "approved"))
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.PayhipAffiliateKey, key), token);
+            if (updated == 0)
+                return Results.NotFound();
+            if (key is not null)
+                await PayhipAutomation.EnsureLinksAsync(db, id, null, token);
+            await transaction.CommitAsync(token);
+            return Results.NoContent();
+        }
+        catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            return Results.Problem("This Payhip affiliate key is already assigned.", statusCode: 409);
+        }
     }
 
     private static async Task<IResult> ChangeStatus(Guid id, StatusInput input, ClaimsPrincipal user,
@@ -126,8 +173,17 @@ internal static class AgentEndpoints
                     orderby link.CreatedAt descending, link.Id
                     select new { link.Id, AgentId = link.AffiliateId, profile.DisplayName, link.ProgramId,
                         ProgramName = link.Program.Name, Code = profile.AgentCode, link.PayhipAffiliateUrl,
+                        link.Program.PayhipProductUrl, link.Program.PayhipAutoEligible, profile.PayhipAffiliateKey,
                         Url = settings.StoreOrigin + "/ref/" + profile.AgentCode + "/" + link.Program.Slug };
-        return Results.Ok(await query.Skip(offset).Take(200).ToArrayAsync(token));
+        var mappings = await query.Skip(offset).Take(200).ToArrayAsync(token);
+        return Results.Ok(mappings.Select(mapping =>
+        {
+            var effective = PayhipAutomation.Resolve(mapping.PayhipAffiliateUrl, mapping.PayhipProductUrl,
+                mapping.PayhipAutoEligible, mapping.PayhipAffiliateKey);
+            return new { mapping.Id, mapping.AgentId, mapping.DisplayName, mapping.ProgramId, mapping.ProgramName,
+                mapping.Code, mapping.Url, PayhipAffiliateUrl = effective,
+                MappingSource = mapping.PayhipAffiliateUrl is not null ? "manual" : effective is not null ? "automatic" : null };
+        }));
     }
 
     private static async Task<IResult> UpdateMapping(Guid id, MappingInput input, AffiliateDbContext db, PayhipUrls urls,
@@ -145,6 +201,11 @@ internal static class AgentEndpoints
         if (!string.IsNullOrEmpty(url) && !urls.IsAllowed(url))
             return Results.Problem("Use an HTTPS Payhip affiliate URL.", statusCode: 400);
         var canonical = string.IsNullOrEmpty(url) ? null : new Uri(url).AbsoluteUri;
+        await using var transaction = await db.Database.BeginTransactionAsync(token);
+        await PayhipAutomation.LockAsync(db, token);
+        if (PayhipAutomation.TryAffiliate(canonical, out _, out var key)
+            && await db.AgentProfiles.AnyAsync(x => x.Id != id && x.PayhipAffiliateKey == key, token))
+            return Results.Problem("This Payhip affiliate key is assigned to another agent.", statusCode: 409);
         var profile = await db.AgentProfiles.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.Status == "approved", token);
         var program = await db.Programs.AsNoTracking().SingleOrDefaultAsync(x => x.Id == programId && x.Slug != null && x.DeletedAt == null
             && x.PayhipProductUrl != null, token);
@@ -162,8 +223,11 @@ internal static class AgentEndpoints
         {
             return Results.Problem("This Payhip URL is assigned to another agent for this product.", statusCode: 409);
         }
+        await transaction.CommitAsync(token);
+        var effective = PayhipAutomation.Resolve(canonical, program.PayhipProductUrl, program.PayhipAutoEligible, profile.PayhipAffiliateKey);
         return Results.Ok(new { link.Id, AgentId = id, profile.DisplayName, ProgramId = programId, ProgramName = program.Name,
-            Code = profile.AgentCode, PayhipAffiliateUrl = canonical });
+            Code = profile.AgentCode, PayhipAffiliateUrl = effective,
+            MappingSource = canonical is not null ? "manual" : effective is not null ? "automatic" : null });
     }
 
     internal static async Task<AffiliateLink> EnsureLinkAsync(AffiliateDbContext db, Guid affiliateId, Guid programId,
@@ -199,4 +263,5 @@ internal static class AgentEndpoints
     private sealed record ApplicationInput(string? DisplayName, string? PayoutPreference);
     private sealed record StatusInput(string? Status);
     private sealed record MappingInput(string? PayhipAffiliateUrl);
+    private sealed record AutomaticMappingInput(string? AffiliateUrl, bool AllProductsConfirmed);
 }

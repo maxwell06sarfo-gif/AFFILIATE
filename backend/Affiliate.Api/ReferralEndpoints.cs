@@ -93,12 +93,14 @@ internal static class ReferralEndpoints
             return Results.Redirect(direct);
 
         var cutoff = DateTimeOffset.UtcNow.AddDays(-AttributionDays);
-        var affiliateUrl = await (from click in db.ReferralClicks.AsNoTracking()
+        var attribution = await (from click in db.ReferralClicks.AsNoTracking()
                                   join agent in db.AgentProfiles.AsNoTracking() on click.AffiliateId equals agent.Id
                                   join link in db.Links.AsNoTracking() on click.AffiliateId equals link.AffiliateId
                                   where click.Id == clickId && click.CreatedAt >= cutoff && agent.Status == "approved"
                                       && link.ProgramId == program.Id
-                                  select link.PayhipAffiliateUrl).SingleOrDefaultAsync(token);
+                                  select new { link.PayhipAffiliateUrl, agent.PayhipAffiliateKey }).SingleOrDefaultAsync(token);
+        var affiliateUrl = attribution is null ? null : PayhipAutomation.Resolve(attribution.PayhipAffiliateUrl,
+            direct, program.PayhipAutoEligible, attribution.PayhipAffiliateKey);
         return Results.Redirect(affiliateUrl is not null && urls.IsAllowed(affiliateUrl) ? affiliateUrl : direct);
     }
 

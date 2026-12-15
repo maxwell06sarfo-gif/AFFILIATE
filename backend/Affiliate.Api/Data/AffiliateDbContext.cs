@@ -17,6 +17,7 @@ public sealed class AffiliateDbContext(DbContextOptions<AffiliateDbContext> opti
     public DbSet<ManualCommission> ManualCommissions => Set<ManualCommission>();
     public DbSet<Payout> Payouts => Set<Payout>();
     public DbSet<HubResource> HubResources => Set<HubResource>();
+    public DbSet<PayhipSale> PayhipSales => Set<PayhipSale>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -126,6 +127,7 @@ public sealed class AffiliateDbContext(DbContextOptions<AffiliateDbContext> opti
         });
 
         SmartCediDbModel.Configure(modelBuilder);
+        PayhipDbModel.Configure(modelBuilder);
 
         foreach (var entity in modelBuilder.Model.GetEntityTypes())
         {

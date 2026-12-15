@@ -51,6 +51,8 @@ internal static class ReconciliationEndpoints
             return Results.Problem("Enter a valid Payhip report reference and the exact confirmed amount in Ghana pesewas.", statusCode: 400);
 
         var normalized = reference!.ToLowerInvariant();
+        await using var transaction = await db.Database.BeginTransactionAsync(token);
+        await PayhipSales.LockAsync(db, normalized, token);
         async Task<ManualCommission?> Existing() => await db.ManualCommissions.AsNoTracking()
             .Include(x => x.Link).ThenInclude(x => x.Program)
             .SingleOrDefaultAsync(x => x.ExternalReference.ToLower() == normalized, token);
@@ -89,9 +91,12 @@ internal static class ReconciliationEndpoints
         }
         catch (DbUpdateException error) when (AgentEndpoints.UniqueViolation(error))
         {
+            await transaction.RollbackAsync(token);
             db.Entry(commission).State = EntityState.Detached;
             return await Existing() is { } concurrent ? Replay(concurrent) : Results.Conflict();
         }
+        await PayhipSales.LinkCommissionAsync(db, commission, link.ProgramId, token);
+        await transaction.CommitAsync(token);
         commission.Link = link;
         return Results.Json(Format(commission), statusCode: 201);
     }
@@ -226,12 +231,12 @@ internal static class ReconciliationEndpoints
 
     private static string? Normalize(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
-    private static OutboxMessage Outbox(string type, object payload, DateTimeOffset now) => new()
+    internal static OutboxMessage Outbox(string type, object payload, DateTimeOffset now) => new()
     {
         Id = Guid.NewGuid(), Type = type, Payload = JsonSerializer.Serialize(payload, JsonSerializerOptions.Web),
         CreatedAt = now, AvailableAt = now
     };
-    private static bool ValidReference(string? reference) => reference is { Length: > 0 and <= 128 }
+    internal static bool ValidReference(string? reference) => reference is { Length: > 0 and <= 128 }
         && reference.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '/' or '#' or ':');
 
     private sealed record ImportInput(Guid LinkId, long AmountMinor, string? ExternalReference, string? HoldReason,

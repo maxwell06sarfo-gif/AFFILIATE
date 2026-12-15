@@ -1,0 +1,7 @@
+.commission-import { display: grid; gap: .85rem; padding: clamp(.9rem, 3vw, 1.4rem); min-width: 0; }
+.commission-import-file { display: grid; gap: .4rem; }
+.commission-import-file input { width: 100%; min-height: 44px; }
+.commission-import-scroll { max-width: 100%; overflow-x: auto; }
+.commission-import table { width: 100%; min-width: 34rem; border-collapse: collapse; }
+.commission-import th, .commission-import td { text-align: left; border-bottom: 1px solid var(--line); padding: .65rem .45rem; overflow-wrap: anywhere; }
+.commission-import .button { width: fit-content; white-space: normal; }
