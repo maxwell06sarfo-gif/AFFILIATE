@@ -25,6 +25,6 @@ services:
       - key: Frontend__AdditionalOrigins__0
         value: https://smart-cedi-affiliate-hub.vercel.app
       - key: Store__Url
-        value: https://smartcedidigital.com
+        value: https://smart-cedi-store.vercel.app
       - key: Affiliate__Currency
         value: GHS
