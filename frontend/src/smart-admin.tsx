@@ -157,21 +157,41 @@ function Records<T>({ data, error, empty, children }: { data?: T[]; error?: stri
 
 function State({ state }: { state: string }) { return <span className={'smart-admin-state state-' + state}>{state}</span> }
 
+type ChartBar = { label: string; value: number; text?: string; action?: ReactNode }
+
+function BarChart({ title, description, rows }: { title: string; description?: string; rows: ChartBar[] }) {
+  const maximum = Math.max(1, ...rows.map(({ value }) => value))
+  return <figure className="panel smart-admin-panel admin-chart">
+    <figcaption><h3>{title}</h3>{description && <p>{description}</p>}</figcaption>
+    <ul className="admin-chart-bars">
+      {rows.map(({ label, value, text, action }) => <li key={label}>
+        <div className="admin-chart-label"><span>{label}</span><strong>{text ?? value.toLocaleString('en-GH')}</strong></div>
+        <progress aria-hidden="true" value={value} max={maximum} />
+        {action}
+      </li>)}
+    </ul>
+  </figure>
+}
+
 function Overview({ token, go }: { token: string; go: (section: Section) => void }) {
   const pendingAgents = useAdminQuery<Agent[]>('/api/admin/agents?status=pending', token)
   const pendingSales = useAdminQuery<Commission[]>('/api/admin/commissions?status=pending', token)
   const approvedSales = useAdminQuery<Commission[]>('/api/admin/commissions?status=approved', token)
-  return <div className="smart-admin-cards">
-    {([
-      ['Agent applications', pendingAgents, 'Agents'],
-      ['Commissions to verify', pendingSales, 'Commissions'],
-      ['Commissions approved for payout', approvedSales, 'Payouts'],
-    ] as const).map(([title, query, destination]) => <section className="panel smart-admin-panel" key={title}>
-      <h3>{title}</h3>
-      <p className="smart-admin-number">{query.data?.length === 200 ? '200+' : query.data?.length ?? '—'}</p>
-      {query.error && <Feedback error={query.error} />}
-      <button type="button" className="button secondary" onClick={() => go(destination)}>Open {destination.toLowerCase()}</button>
-    </section>)}
+  const queues = [
+    ['Agent applications', pendingAgents, 'Agents'],
+    ['Commissions to verify', pendingSales, 'Commissions'],
+    ['Commissions approved for payout', approvedSales, 'Payouts'],
+  ] as const
+  const rows = queues.flatMap(([label, { data }, destination]) => data
+    ? [{ label, value: data.length, text: data.length === 200 ? '200+' : undefined,
+      action: <button type="button" className="button secondary" onClick={() => go(destination)}>Open {destination.toLowerCase()}</button> }]
+    : [])
+  const failed = queues.filter(([, query]) => query.error).map(([label]) => label)
+  return <div className="smart-admin-stack">
+    {failed.length > 0 && <Feedback error={`Could not load: ${failed.join(', ')}.`} />}
+    {rows.length > 0 && <BarChart title="Review queues"
+      description="Items awaiting review or payout. Each queue shows up to 200 loaded records." rows={rows} />}
+    {rows.length + failed.length < queues.length && <Loading />}
   </div>
 }
 
@@ -485,24 +505,30 @@ function Payouts({ token }: { token: string }) {
 function Performance({ token }: { token: string }) {
   const [agent, setAgent] = useState<Agent>()
   const commissions = useAdminQuery<Commission[]>(agent ? `/api/admin/commissions?affiliateId=${agent.id}` : null, token)
-  return <section className="panel smart-admin-panel">
-    <PagedPicker path="/api/admin/agents" token={token} label="Agent" placeholder="Select an agent"
-      chosen={agent} describe={(item) => item.displayName + ' · ' + item.agentCode} choose={setAgent} />
+  return <div className="smart-admin-stack">
+    <section className="panel smart-admin-panel">
+      <PagedPicker path="/api/admin/agents" token={token} label="Agent" placeholder="Select an agent"
+        chosen={agent} describe={(item) => item.displayName + ' · ' + item.agentCode} choose={setAgent} />
+    </section>
     {agent && <>
-      <ul className="smart-admin-records">
-        <li><span>Referral clicks</span><strong>{agent.clicks ?? 0}</strong></li>
-        <li><span>Confirmed sales</span><strong>{agent.conversions ?? 0}</strong></li>
-        <li><span>Total paid</span><strong>{money(agent.paidMinor ?? 0, 'GHS')}</strong></li>
-      </ul>
-      <p>Commission breakdown for the 200 most recent records.</p>
-      <Records {...commissions} empty="No reconciled Payhip commissions for this agent.">{(rows) => <ul className="smart-admin-records">
-        {commissionStates.map((state) => {
-          const matching = rows.filter((row) => row.status === state)
-          return <li key={state}><State state={state} /><span>{matching.length} recorded</span>
-            <strong>{money(matching.reduce((total, row) => total + row.amountMinor, 0), 'GHS')}</strong></li>
-        })}
-      </ul>}</Records>
+      <div className="admin-chart-grid">
+        {agent.clicks != null && agent.conversions != null && <BarChart title="Referral activity"
+          description="All-time counts for the selected agent."
+          rows={[{ label: 'Referral clicks', value: agent.clicks }, { label: 'Confirmed sales', value: agent.conversions }]} />}
+        {agent.paidMinor != null && <section className="panel smart-admin-panel">
+          <h3>Total paid</h3><p className="smart-admin-number">{money(agent.paidMinor, 'GHS')}</p>
+          <p className="smart-admin-muted">All-time confirmed payouts.</p>
+        </section>}
+      </div>
+      <Records {...commissions} empty="No Payhip commissions for this agent.">{(records) => <BarChart
+        title="Commission amounts by status" description="Totals in Ghana cedis for the 200 most recent records."
+        rows={commissionStates.map((state) => {
+          const matching = records.filter((record) => record.status === state)
+          const value = matching.reduce((total, record) => total + record.amountMinor, 0)
+          const label = state === 'held' ? 'On hold' : state[0].toUpperCase() + state.slice(1)
+          return { label: `${label} · ${matching.length} ${matching.length === 1 ? 'record' : 'records'}`, value, text: money(value, 'GHS') }
+        })} />}</Records>
     </>}
-  </section>
+  </div>
 }
 

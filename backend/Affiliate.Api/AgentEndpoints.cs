@@ -122,7 +122,7 @@ internal static class AgentEndpoints
         var query = from link in db.Links.AsNoTracking()
                     join profile in db.AgentProfiles.AsNoTracking() on link.AffiliateId equals profile.Id
                     where (!agentId.HasValue || link.AffiliateId == agentId) && (!programId.HasValue || link.ProgramId == programId)
-                        && link.Program.Slug != null
+                        && link.Program.Slug != null && link.Program.DeletedAt == null
                     orderby link.CreatedAt descending, link.Id
                     select new { link.Id, AgentId = link.AffiliateId, profile.DisplayName, link.ProgramId,
                         ProgramName = link.Program.Name, Code = profile.AgentCode, link.PayhipAffiliateUrl,
@@ -146,15 +146,17 @@ internal static class AgentEndpoints
             return Results.Problem("Use an HTTPS Payhip affiliate URL.", statusCode: 400);
         var canonical = string.IsNullOrEmpty(url) ? null : new Uri(url).AbsoluteUri;
         var profile = await db.AgentProfiles.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.Status == "approved", token);
-        var program = await db.Programs.AsNoTracking().SingleOrDefaultAsync(x => x.Id == programId && x.Slug != null
+        var program = await db.Programs.AsNoTracking().SingleOrDefaultAsync(x => x.Id == programId && x.Slug != null && x.DeletedAt == null
             && x.PayhipProductUrl != null, token);
         if (profile is null || program is null)
             return Results.NotFound();
         var link = await EnsureLinkAsync(db, id, programId, token);
         try
         {
-            await db.Links.Where(x => x.Id == link.Id)
+            var updated = await db.Links.Where(x => x.Id == link.Id && x.Program.DeletedAt == null)
                 .ExecuteUpdateAsync(set => set.SetProperty(x => x.PayhipAffiliateUrl, canonical), token);
+            if (updated == 0)
+                return Results.NotFound();
         }
         catch (PostgresException error) when (error.SqlState == PostgresErrorCodes.UniqueViolation)
         {

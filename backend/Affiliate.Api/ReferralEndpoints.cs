@@ -113,7 +113,7 @@ internal static class ReferralEndpoints
     }
 
     internal static IQueryable<AffiliateProgram> ActiveProducts(AffiliateDbContext db, AppSettings settings) =>
-        db.Programs.AsNoTracking().Where(x => x.IsActive && x.Currency == settings.Currency
+        db.Programs.AsNoTracking().Where(x => x.IsActive && x.DeletedAt == null && x.Currency == settings.Currency
             && x.Slug != null && x.PayhipProductUrl != null);
 
     internal static bool IsSlug(string? slug) => slug is { Length: > 0 and <= 120 }

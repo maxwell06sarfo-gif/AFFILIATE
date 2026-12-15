@@ -30,6 +30,7 @@ public sealed class AffiliateDbContext(DbContextOptions<AffiliateDbContext> opti
                 table.HasCheckConstraint("programs_commission_bps_valid", "commission_bps between 0 and 10000");
                 table.HasCheckConstraint("programs_currency_valid", "currency ~ '^[A-Z]{3}$'");
                 table.HasCheckConstraint("programs_slug_valid", "slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'");
+                table.HasCheckConstraint("programs_deleted_inactive", "deleted_at is null or not is_active");
             });
             entity.Property(x => x.Name).HasMaxLength(160);
             entity.Property(x => x.Description).HasMaxLength(2000);
@@ -37,6 +38,7 @@ public sealed class AffiliateDbContext(DbContextOptions<AffiliateDbContext> opti
             entity.Property(x => x.Currency).HasMaxLength(3);
             entity.Property(x => x.Slug).HasMaxLength(120);
             entity.Property(x => x.PayhipProductUrl).HasMaxLength(2048);
+            entity.Property(x => x.DeletedAt).IsConcurrencyToken();
             entity.HasIndex(x => new { x.CreatedAt, x.Id }).HasFilter("is_active");
             entity.HasIndex(x => x.Slug).IsUnique().HasFilter("slug is not null");
             entity.HasOne(x => x.Photo).WithMany().HasForeignKey(x => x.PhotoId)

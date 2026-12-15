@@ -79,14 +79,14 @@ internal static class ProductImages
         CancellationToken token)
     {
         var image = await db.ProductImages.AsNoTracking().Where(photo =>
-                photo.Id == id && db.Programs.Any(program => program.IsActive && program.Currency == "GHS"
+                photo.Id == id && db.Programs.Any(program => program.IsActive && program.DeletedAt == null && program.Currency == "GHS"
                     && program.Slug != null && program.PhotoId == photo.Id))
             .Select(photo => new { photo.Content, photo.ContentType })
             .SingleOrDefaultAsync(token);
         if (image is null)
             return Results.NotFound();
 
-        context.Response.Headers.CacheControl = "public, max-age=60";
+        context.Response.Headers.CacheControl = "no-cache";
         context.Response.Headers["X-Content-Type-Options"] = "nosniff";
         return Results.Bytes(image.Content, image.ContentType);
     }

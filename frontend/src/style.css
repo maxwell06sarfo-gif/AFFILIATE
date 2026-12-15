@@ -894,3 +894,12 @@ h2 {
 .funnel progress::-moz-progress-bar {
   background: var(--gold);
 }
+.button.secondary.delete-product {
+  color: #ff9999;
+  border-color: #a64747;
+}
+
+.button.secondary.delete-product:hover {
+  background: #471617;
+  color: white;
+}

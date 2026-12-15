@@ -15,6 +15,7 @@ export function Admin({ token, embedded = false }: { token: string; embedded?: b
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [revision, setRevision] = useState(0)
   const [offset, setOffset] = useState(0)
   const [formVersion, setFormVersion] = useState(0)
@@ -31,15 +32,37 @@ export function Admin({ token, embedded = false }: { token: string; embedded?: b
         const path = '/api/admin/programs' + (offset ? '?offset=' + offset : '')
         return api<Product[]>(path, token, undefined, signal)
       })
-      .then(setProducts)
+      .then((items) => { if (!controller.signal.aborted) setProducts(items) })
       .catch((failure) => { if (!controller.signal.aborted) setError(errorText(failure)) })
     return () => controller.abort()
   }, [token, revision, embedded, offset])
 
   function changePage(nextOffset: number) {
+    edit()
     setProducts(undefined)
     setError('')
     setOffset(nextOffset)
+  }
+
+  async function deleteProduct(product: Product) {
+    if (busy || !window.confirm(`Delete “${product.name}”?\n\nThis removes it from the store and agent catalogue and disables its referral links. Past sales and commissions will be kept.`)) return
+    setBusy(true)
+    setDeleting(true)
+    setError('')
+    setNotice('')
+    try {
+      await api<void>('/api/admin/programs/' + product.id, token, undefined, undefined, 'DELETE')
+      if (selected?.id === product.id) edit()
+      setProducts((items) => items?.filter((item) => item.id !== product.id))
+      if (offset > 0 && products?.length === 1) changePage(offset - 200)
+      else setRevision((value) => value + 1)
+      setNotice(`Deleted “${product.name}”.`)
+    } catch (failure) {
+      setError(errorText(failure))
+    } finally {
+      setDeleting(false)
+      setBusy(false)
+    }
   }
 
   function edit(product?: Product) {
@@ -135,7 +158,9 @@ export function Admin({ token, embedded = false }: { token: string; embedded?: b
             <small id="photo-format">JPEG, PNG, or WebP, up to 2 MB.</small>
           </label>
           <label className="checkbox"><input type="checkbox" name="active" defaultChecked={selected?.isActive} /> Publish for affiliates</label>
-          <button className="button primary" disabled={busy}><Save size={17} />{busy ? 'Saving…' : 'Save product'}</button>
+          <button className="button primary" disabled={busy}><Save size={17} />{busy && !deleting ? 'Saving…' : 'Save product'}</button>
+          {selected && <button className="button secondary delete-product" type="button" disabled={busy}
+            onClick={() => void deleteProduct(selected)}>{deleting ? 'Deleting…' : 'Delete product'}</button>}
         </form>
       </section>
     </div>}

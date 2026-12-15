@@ -16,7 +16,7 @@ internal static class PublicCatalogEndpoints
         if (offset is < 0 or > 100_000)
             return Results.BadRequest();
         var products = await cache.ProgramsAsync(db, settings, token, offset);
-        context.Response.Headers.CacheControl = "public, max-age=60";
+        context.Response.Headers.CacheControl = "no-cache";
         return Results.Ok(products.Select(ToPublic).ToArray());
     }
 

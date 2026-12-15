@@ -40,7 +40,7 @@ internal static class AffiliateEndpoints
             return Results.BadRequest();
         var id = AgentEndpoints.Subject(user);
         var profile = await db.AgentProfiles.AsNoTracking().SingleAsync(x => x.Id == id, token);
-        var links = await db.Links.AsNoTracking().Where(x => x.AffiliateId == id && x.Program.IsActive
+        var links = await db.Links.AsNoTracking().Where(x => x.AffiliateId == id && x.Program.IsActive && x.Program.DeletedAt == null
                 && x.Program.Slug != null && x.Program.PayhipProductUrl != null)
             .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id).Skip(offset).Take(200)
             .Select(x => new { x.Id, x.ProgramId, x.Program.Slug, x.CreatedAt, HasPayhipMapping = x.PayhipAffiliateUrl != null })

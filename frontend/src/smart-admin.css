@@ -85,7 +85,6 @@
 .smart-admin-panel > h3 { margin: 0 0 .55rem; }
 .smart-admin-panel > p:first-child { margin-top: 0; }
 .smart-admin-panel > .alert, .smart-admin-panel > .notice { margin-block: .65rem; }
-.smart-admin-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
 .smart-admin-stack { display: grid; gap: 1rem; }
 .smart-admin-actions { display: flex; gap: .45rem; flex-wrap: wrap; align-items: center; }
 .smart-admin-pages { margin-top: .8rem; }
@@ -150,6 +149,81 @@
   border: 1px solid var(--line, #514323);
 }
 
+.admin-chart-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.admin-chart {
+  margin: 0;
+}
+
+.admin-chart figcaption {
+  margin-bottom: 1.15rem;
+}
+
+.admin-chart figcaption p {
+  color: var(--muted);
+  margin-top: .35rem;
+}
+
+.admin-chart-bars {
+  display: grid;
+  gap: .95rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.admin-chart-bars li {
+  display: grid;
+  gap: .5rem .9rem;
+  min-width: 0;
+}
+
+.admin-chart-bars li:has(.button) {
+  grid-template-columns: minmax(0, 1fr) minmax(max-content, 9rem);
+}
+
+.admin-chart-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .7rem;
+  min-width: 0;
+  font-size: .875rem;
+}
+
+.admin-chart-label strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.admin-chart-bars progress {
+  grid-column: 1;
+  display: block;
+  width: 100%;
+  height: .55rem;
+  border: 0;
+  border-radius: 999px;
+  appearance: none;
+  overflow: hidden;
+  color: var(--gold);
+  background: var(--selected);
+}
+
+.admin-chart-bars progress::-webkit-progress-bar { background: var(--selected); }
+.admin-chart-bars progress::-webkit-progress-value { background: var(--gold); }
+.admin-chart-bars progress::-moz-progress-bar { background: var(--gold); }
+
+.admin-chart-bars .button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
 @media (max-width: 960px) and (min-width: 761px) {
   .smart-admin:has(.smart-admin-layout) { grid-template-columns: 192px minmax(0, 1fr); }
   .smart-admin-sidebar { padding-inline: 9px; }
@@ -175,6 +249,8 @@
 }
 
 @media (max-width: 540px) {
-  .smart-admin-cards { grid-template-columns: minmax(0, 1fr); }
   .smart-admin .form-row { grid-template-columns: minmax(0, 1fr); }
+  .admin-chart-grid { grid-template-columns: minmax(0, 1fr); }
+  .admin-chart-bars li:has(.button) { grid-template-columns: minmax(0, 1fr); }
+  .admin-chart-bars .button { grid-column: 1; grid-row: auto; justify-self: start; }
 }

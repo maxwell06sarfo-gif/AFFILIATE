@@ -12,7 +12,7 @@ internal static class AdminEndpoints
         admin.MapGet("/programs", List);
         admin.MapPost("/programs", Create);
         admin.MapPut("/programs/{id:guid}", Update);
-        admin.MapDelete("/programs/{id:guid}", Deactivate);
+        admin.MapDelete("/programs/{id:guid}", Delete);
     }
 
     private static async Task<IResult> List(AffiliateDbContext db, AppSettings settings, CancellationToken token,
@@ -20,7 +20,7 @@ internal static class AdminEndpoints
     {
         if (offset is < 0 or > 100_000)
             return Results.BadRequest();
-        var programs = await db.Programs.AsNoTracking().Where(x => x.Currency == settings.Currency)
+        var programs = await db.Programs.AsNoTracking().Where(x => x.Currency == settings.Currency && x.DeletedAt == null)
             .OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id)
             .Skip(offset).Take(200).ToArrayAsync(token);
         return Results.Ok(programs.Select(program => Format(program, settings)));
@@ -47,25 +47,28 @@ internal static class AdminEndpoints
         OfferCache cache, PayhipUrls urls, CancellationToken token)
     {
         var program = await db.Programs.FindAsync([id], token);
-        if (program is null || program.Currency != settings.Currency)
+        if (program is null || program.Currency != settings.Currency || program.DeletedAt.HasValue)
             return Results.NotFound();
         var error = await Validate(input, db, settings, urls, token);
         if (error is not null)
             return error;
         Apply(program, input);
         try { await db.SaveChangesAsync(token); }
+        catch (DbUpdateConcurrencyException) { return Results.NotFound(); }
         catch (DbUpdateException conflict) when (AgentEndpoints.UniqueViolation(conflict))
         { return Results.Problem("This product slug is in use.", statusCode: 409); }
         cache.Invalidate();
         return Results.Ok(Format(program, settings));
     }
 
-    private static async Task<IResult> Deactivate(Guid id, AffiliateDbContext db, OfferCache cache, AppSettings settings,
+    private static async Task<IResult> Delete(Guid id, AffiliateDbContext db, OfferCache cache, AppSettings settings,
         CancellationToken token)
     {
-        var updated = await db.Programs.Where(x => x.Id == id && x.Currency == settings.Currency)
-            .ExecuteUpdateAsync(set => set.SetProperty(x => x.IsActive, false), token);
-        if (updated == 0)
+        var product = db.Programs.Where(x => x.Id == id && x.Currency == settings.Currency);
+        var now = DateTimeOffset.UtcNow;
+        var updated = await product.Where(x => x.DeletedAt == null)
+            .ExecuteUpdateAsync(set => set.SetProperty(x => x.IsActive, false).SetProperty(x => x.DeletedAt, now), token);
+        if (updated == 0 && !await product.AnyAsync(token))
             return Results.NotFound();
         cache.Invalidate();
         return Results.NoContent();

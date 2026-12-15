@@ -5,6 +5,7 @@ import { api, ApiError, date, errorText, money, preview } from './api'
 import { Brand } from './brand'
 import type { AgentProfile, HubCommission, HubDashboard, HubProduct, HubResource, ResourceKind } from './hub-types'
 import { sampleCommissions, sampleDashboard, sampleProducts } from './sample'
+import { TonyChat } from './TonyChat'
 
 const sections = [
   { label: 'Today', icon: LayoutDashboard }, { label: 'Products', icon: Box },
@@ -24,7 +25,10 @@ export function AgentDesk({ profile, token, admin, onAccessChanged }: {
   const [section, setSection] = useState<Section>('Today')
   const [dashboard, setDashboard] = useState<HubDashboard | null>(preview ? sampleDashboard : null)
   const [products, setProducts] = useState<HubProduct[]>(preview ? sampleProducts : [])
+  const [productsLoaded, setProductsLoaded] = useState(preview)
   const [commissions, setCommissions] = useState<HubCommission[]>(preview ? sampleCommissions : [])
+  const [commissionsLoaded, setCommissionsLoaded] = useState(preview)
+  const [tonyTasks, setTonyTasks] = useState<{ agentId: string; plans?: HubResource[]; followups?: HubResource[] }>()
   const [loading, setLoading] = useState(!preview)
   const [errors, setErrors] = useState('')
   const [saved, setSaved] = useState('')
@@ -46,14 +50,20 @@ export function AgentDesk({ profile, token, admin, onAccessChanged }: {
       if (summary.status === 'fulfilled') setDashboard(summary.value)
       if (catalog.status === 'fulfilled') {
         setProducts(catalog.value)
+        setProductsLoaded(true)
         setNextOffset(catalog.value.length === 200 ? 200 : null)
       }
-      if (rows.status === 'fulfilled') setCommissions(rows.value)
+      if (rows.status === 'fulfilled') {
+        setCommissions(rows.value)
+        setCommissionsLoaded(true)
+      }
       const rejected = [summary, catalog, rows].find((result) => result.status === 'rejected')
       if (rejected?.status === 'rejected') {
         setErrors(errorText(rejected.reason))
         if (rejected.reason instanceof ApiError && rejected.reason.status === 403) {
           setDashboard(null); setProducts([]); setCommissions([])
+          setProductsLoaded(false)
+          setCommissionsLoaded(false)
           onAccessChanged?.()
         }
       }
@@ -61,6 +71,26 @@ export function AgentDesk({ profile, token, admin, onAccessChanged }: {
     })
     return () => controller.abort()
   }, [token, revision, onAccessChanged])
+
+  useEffect(() => {
+    if (section !== 'Ask Tony' || !token) return
+    const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12000)])
+    Promise.allSettled([
+      api<HubResource[]>('/api/agent/resources/plan', token, undefined, signal),
+      api<HubResource[]>('/api/agent/resources/followup', token, undefined, signal),
+    ]).then(([plans, followups]) => {
+      if (controller.signal.aborted) return
+      setTonyTasks({
+        agentId: profile.id,
+        plans: plans.status === 'fulfilled' ? plans.value : undefined,
+        followups: followups.status === 'fulfilled' ? followups.value : undefined,
+      })
+      if ([plans, followups].some((result) => result.status === 'rejected'
+        && result.reason instanceof ApiError && result.reason.status === 403)) onAccessChanged?.()
+    })
+    return () => controller.abort()
+  }, [section, token, profile.id, revision, onAccessChanged])
 
   async function loadMoreProducts() {
     if (!token || nextOffset === null || loadingPage) return
@@ -157,7 +187,15 @@ export function AgentDesk({ profile, token, admin, onAccessChanged }: {
         {section === 'Plan' && <ResourcePane key="plan" token={token} kind="plan" />}
         {section === 'Messages' && <ResourcePane key="message" token={token} kind="message" />}
         {section === 'Follow-ups' && <ResourcePane key="followup" token={token} kind="followup" />}
-        {section === 'Ask Tony' && <Tony />}
+        <div hidden={section !== 'Ask Tony'}>
+          <TonyChat key={profile.id} context={{
+            dashboard,
+            products: productsLoaded ? products : undefined,
+            commissions: commissionsLoaded ? commissions : undefined,
+            plans: tonyTasks?.agentId === profile.id ? tonyTasks.plans : undefined,
+            followups: tonyTasks?.agentId === profile.id ? tonyTasks.followups : undefined,
+          }} />
+        </div>
       </div>
     </main>
   </div>
@@ -264,22 +302,3 @@ function ResourcePane({ token, kind, seedTitle, seedBody }: { token?: string; ki
       {task && <button className="button secondary" onClick={() => void toggle(row)}>{row.status === 'done' ? 'Reopen' : 'Mark done'}</button>}</li>)}</ul>}
   </section>
 }
-
-const guides = [
-  { question: 'Which link should I share?', answer: 'Share your general Smart Cedi link when introducing the store. Share the corresponding product link when recommending a particular product.', tags: 'referral product share link general' },
-  { question: 'How are purchases credited?', answer: 'Smart Cedi remembers the most recent valid referral for up to 30 days. Checkout uses the configured Payhip link. Payhip must report the sale and commission before Smart Cedi can verify it.', tags: 'tracking sale checkout payhip cookie' },
-  { question: 'When am I paid?', answer: 'Smart Cedi checks Payhip’s commission record, approves eligible entries, and records confirmed manual Mobile Money payments. A refund review can place an entry on hold.', tags: 'paid payout mobile money momo commission refund' },
-  { question: 'How should I describe an affiliate link?', answer: 'Use accurate product details and tell readers you may earn a commission from their purchase. Submit your caption in Product Studio if you want Smart Cedi to review it.', tags: 'disclosure caption post promotion review' },
-]
-function Tony() {
-  const [query, setQuery] = useState('')
-  const terms = query.toLowerCase().trim().split(/\s+/).filter((term) => term.length > 2)
-  const matches = guides.filter((guide) => !terms.length || terms.some((term) => (guide.question.toLowerCase() + ' ' + guide.tags).includes(term)))
-  return <section className="panel panel-pad"><h2>Smart Cedi help guide</h2><label className="hub-search">Search the guide<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Try links, payout, or refunds" /></label>
-    {matches.length === 0 && <p className="empty">No matching guide entry. Send your question in Messages.</p>}
-    <div className="hub-guides">{matches.map(({ question, answer }) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}</div></section>
-}
-
-
-
-

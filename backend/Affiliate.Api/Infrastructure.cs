@@ -69,7 +69,16 @@ internal sealed class OfferCache : IDisposable
     {
         var key = $"catalog:{Volatile.Read(ref _revision)}:{offset}";
         if (_cache.TryGetValue(key, out ProgramDto[]? catalog) && catalog is not null)
-            return catalog;
+        {
+            if (catalog.Length == 0)
+                return catalog;
+            // Validate visibility on the primary so a different API replica cannot serve a deleted product.
+            var ids = catalog.Select(product => product.Id).ToArray();
+            var visible = await ReferralEndpoints.ActiveProducts(db, settings)
+                .CountAsync(product => ids.Contains(product.Id), token);
+            if (visible == catalog.Length)
+                return catalog;
+        }
         var entries = await ReferralEndpoints.ActiveProducts(db, settings)
             .OrderBy(x => x.Name).ThenBy(x => x.Id).Skip(offset).Take(200)
             .Select(x => new { x.Id, x.Name, x.Description, x.DestinationUrl, x.Slug, x.PriceMinor, x.Currency, x.PhotoId }).ToArrayAsync(token);
