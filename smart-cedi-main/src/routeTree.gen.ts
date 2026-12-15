@@ -21,6 +21,8 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
 import { Route as ProductsIndexRouteImport } from './routes/products/index'
 import { Route as ProductsSlugRouteImport } from './routes/products/$slug'
+import { Route as RefSplatRouteImport } from './routes/ref.$'
+import { Route as AffiliateCheckoutSlugRouteImport } from './routes/affiliate.checkout.$slug'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiPayhipWebhookRouteImport } from './routes/api/payhip/webhook'
 
@@ -84,6 +86,16 @@ const ProductsSlugRoute = ProductsSlugRouteImport.update({
   path: '/products/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RefSplatRoute = RefSplatRouteImport.update({
+  id: '/ref/$',
+  path: '/ref/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AffiliateCheckoutSlugRoute = AffiliateCheckoutSlugRouteImport.update({
+  id: '/affiliate/checkout/$slug',
+  path: '/affiliate/checkout/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -107,7 +119,9 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/unsubscribe': typeof UnsubscribeRoute
   '/products/$slug': typeof ProductsSlugRoute
+  '/ref/$': typeof RefSplatRoute
   '/products/': typeof ProductsIndexRoute
+  '/affiliate/checkout/$slug': typeof AffiliateCheckoutSlugRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/payhip/webhook': typeof ApiPayhipWebhookRoute
 }
@@ -123,7 +137,9 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/unsubscribe': typeof UnsubscribeRoute
   '/products/$slug': typeof ProductsSlugRoute
+  '/ref/$': typeof RefSplatRoute
   '/products': typeof ProductsIndexRoute
+  '/affiliate/checkout/$slug': typeof AffiliateCheckoutSlugRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/payhip/webhook': typeof ApiPayhipWebhookRoute
 }
@@ -140,7 +156,9 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/unsubscribe': typeof UnsubscribeRoute
   '/products/$slug': typeof ProductsSlugRoute
+  '/ref/$': typeof RefSplatRoute
   '/products/': typeof ProductsIndexRoute
+  '/affiliate/checkout/$slug': typeof AffiliateCheckoutSlugRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/payhip/webhook': typeof ApiPayhipWebhookRoute
 }
@@ -158,7 +176,9 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/unsubscribe'
     | '/products/$slug'
+    | '/ref/$'
     | '/products/'
+    | '/affiliate/checkout/$slug'
     | '/api/auth/$'
     | '/api/payhip/webhook'
   fileRoutesByTo: FileRoutesByTo
@@ -174,7 +194,9 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/unsubscribe'
     | '/products/$slug'
+    | '/ref/$'
     | '/products'
+    | '/affiliate/checkout/$slug'
     | '/api/auth/$'
     | '/api/payhip/webhook'
   id:
@@ -190,7 +212,9 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/unsubscribe'
     | '/products/$slug'
+    | '/ref/$'
     | '/products/'
+    | '/affiliate/checkout/$slug'
     | '/api/auth/$'
     | '/api/payhip/webhook'
   fileRoutesById: FileRoutesById
@@ -207,7 +231,9 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   UnsubscribeRoute: typeof UnsubscribeRoute
   ProductsSlugRoute: typeof ProductsSlugRoute
+  RefSplatRoute: typeof RefSplatRoute
   ProductsIndexRoute: typeof ProductsIndexRoute
+  AffiliateCheckoutSlugRoute: typeof AffiliateCheckoutSlugRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiPayhipWebhookRoute: typeof ApiPayhipWebhookRoute
 }
@@ -298,6 +324,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProductsSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/ref/$': {
+      id: '/ref/$'
+      path: '/ref/$'
+      fullPath: '/ref/$'
+      preLoaderRoute: typeof RefSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/affiliate/checkout/$slug': {
+      id: '/affiliate/checkout/$slug'
+      path: '/affiliate/checkout/$slug'
+      fullPath: '/affiliate/checkout/$slug'
+      preLoaderRoute: typeof AffiliateCheckoutSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -327,7 +367,9 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   UnsubscribeRoute: UnsubscribeRoute,
   ProductsSlugRoute: ProductsSlugRoute,
+  RefSplatRoute: RefSplatRoute,
   ProductsIndexRoute: ProductsIndexRoute,
+  AffiliateCheckoutSlugRoute: AffiliateCheckoutSlugRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiPayhipWebhookRoute: ApiPayhipWebhookRoute,
 }
