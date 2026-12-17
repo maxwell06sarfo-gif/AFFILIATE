@@ -28,6 +28,7 @@ for (const q of tonyPrompts) console.log(q, answerTony(q).slice(0, 65))
 assert.match(answerTony('my conversion rate', {dashboard: {clicks: 50, conversions: 2}}), /4\.0/)
 assert.match(answerTony('write a caption for it', { products: [{name: 'Exam Planner', description: 'Set dates.', hasPayhipMapping: true}] }, [{role: 'user', text: 'Tell me about Exam Planner'}]), /Exam Planner/)
 assert.equal(classifyLesson('what is the capital of Bolivia'), undefined)
+assert.match(answerTony('show unread messages'), /Messages/)
 assert.match(answerTony("My sale isn't showing up"), /reconciliation/)
 assert.match(answerTony('My student paid but no link came'), /download page/)
 assert.match(answerTony('What is the price of Exam Planner?', { products: [

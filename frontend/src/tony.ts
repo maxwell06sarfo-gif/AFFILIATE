@@ -182,6 +182,21 @@ function productsAnswer(context: TonyContext, product?: Product) {
     + '. Compare their descriptions in Products and choose the one that fits the student’s goal. Check your Payhip mapping before promoting it for commission.'
 }
 
+function nextSteps(context: TonyContext) {
+  const steps: string[] = []
+  const follow = context.followups?.find(row => row.status === 'open')
+  const plan = context.plans?.find(row => row.status === 'open')
+  const clean = (task: Task) => task.title.replace(/\s+/g, ' ').slice(0, 100)
+  if (follow) steps.push('Open Follow-ups and check “' + clean(follow) + '”. If the person asked for an update, answer their question. Respect any request to stop.')
+  if (plan) steps.push('Open Plan and work on “' + clean(plan) + '”. Tap Mark done once you finish.')
+  const item = context.products?.find(row => row.hasPayhipMapping)
+  if (!item) steps.push('Open Products and check for a working referral link and Payhip mapping before sharing.')
+  else if (!context.dashboard?.clicks) steps.push('In Product Studio, draft one short post for ' + item.name + '. Explain who it helps, mention you may earn commission and include your Smart Cedi link.')
+  else if (!context.dashboard.conversions) steps.push('Performance shows clicks without recorded conversions. Check that your ' + item.name + ' link opens the right listing. Compare the price and description with your post.')
+  else steps.push('Use Performance to note your current clicks and conversions. Try one change to the wording of your ' + item.name + ' post and check back tomorrow.')
+  return 'Suggested priorities from the records I can see\n' + steps.map((step, i) => (i + 1) + '. ' + step).join('\n')
+}
+
 export function answerTony(question: string, context: TonyContext = {}, history: readonly TonyTurn[] = []) {
   const input = question.trim().slice(0, 700)
   const text = normalize(input)
@@ -204,15 +219,29 @@ export function answerTony(question: string, context: TonyContext = {}, history:
   }. ${states[reference.status].explain}`
 
   const recentQuestions = [...history].reverse().filter(turn => turn.role === 'user').slice(0, 3)
+  const previousText = normalize(recentQuestions[0]?.text ?? '')
+  if (/\b(what (should|can|do) i do (first|next|today|now)|what ?s next|plan my day|prioriti[sz]e my tasks|what are my priorities|today ?s priorities)\b/.test(text)) return nextSteps(context)
+  if (/\b(mark (it |this |that )?(as )?(done|complete)|reopen|finish|complete)\b/.test(text)) {
+    const scope = /\b(tasks?|plan|follow ?ups?)\b/.test(text) ? text : previousText
+    if (/\b(tasks?|plan|follow ?ups?)\b/.test(scope)) {
+      const page = /\bfollow ?ups?\b/.test(scope) ? 'Follow-ups' : 'Plan'
+      const action = text.includes('reopen') ? 'Reopen' : 'Mark done'
+      return 'Open ' + page + ', find the correct task and tap ' + action + '. I haven’t changed any records.'
+    }
+  }
+  if (/^(and |what about |how about )?(pending|held|approved|verified|paid)( ones?)?$/.test(text)
+    && /\b(how much|amount|total|balance|earned|earnings)\b/.test(previousText)) return earnings(text, context)
   const current = matchedProduct(text, context.products)
-  const product = current ?? (/\b(it|that|this|one|its)\b/.test(text)
+  const product = current ?? (/\b(it|that|this|one|its|caption|price|cost)\b|^how much$/.test(text)
     ? recentQuestions.map(turn => matchedProduct(normalize(turn.text), context.products)).find(Boolean)
     : undefined)
   const query = current ? text.replace(normalize(current.name), '').trim() : text
+  if (product && /^(how much|how much is it|and the price|what about the price)$/.test(query)) return productsAnswer(context, product)
   if (product && /\b(price|cost|how much is)\b/.test(query)
     && !/\b(high|expensive|objection|afford|complain|discount|too much|earn|commission)\b/.test(query)) {
     return productsAnswer(context, product)
   }
+  if (/\b(inbox|unread|received messages|my messages)\b/.test(query)) return guides.messages ?? 'Open Messages to check your inbox. I cannot read your private conversations.'
   const suggestion = coach(query, context, product)
   if (suggestion) return suggestion
   if (/^(mark|close|complete|delete|remove|create|add|send|approve|reject|pay|update|cancel)\b/.test(text)) {

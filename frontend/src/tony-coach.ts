@@ -1,4 +1,6 @@
 import { vocabulary } from './tony-vocabulary'
+import { signals } from './tony-features'
+import { coefficients, categories } from './tony-weights'
 import type { TonyContext } from './tony'
 
 const lessons = {
@@ -55,6 +57,18 @@ function vector(terms: Set<string>) {
 }
 const model = samples.map(({ label, terms }) => ({ label, weights: vector(terms) }))
 
+// Low-margin predictions defer to the Hub's account and navigation handlers.
+function predict(text: string): Lesson | undefined {
+  const logits = new Int32Array(categories.length)
+  for (const term of signals(text)) {
+    const pairs = coefficients.get(term)
+    if (!pairs) continue
+    for (let i = 0; i < pairs.length; i += 2) logits[pairs[i]] += pairs[i + 1]
+  }
+  const [best, runnerUp] = [...logits].sort((a, b) => b - a)
+  if (best >= 150 && best - runnerUp >= 90) return categories[logits.indexOf(best)]
+}
+
 export function classifyLesson(text: string): Lesson | undefined {
   // Compound cues retain the user's intent when channel or buyer details dilute similarity.
   const words = text.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ')
@@ -67,6 +81,7 @@ export function classifyLesson(text: string): Lesson | undefined {
   if (/\b(write|draft|create|compose|suggest|generate)\b/.test(words) && /\bcaptions?\b/.test(words)) return 'caption'
   if (/\bhow many (sales|orders|conversions)\b/.test(words) && /\b(earn|make|reach|target|goal)\b/.test(words)) return 'goal'
   if (/\b(price|cost) (is |was |seems )?(too high|too much|too expensive)\b/.test(words)) return 'objections'
+  if (/\b(password|account|payouts?|momo|mobile money|balance|pending|held|withdraw|paid out|refunds?|report|exchange rate)\b/.test(words)) return
   const query = vector(features(text))
   const scores = new Map<Lesson, number>()
   for (const { label, weights } of model) {
@@ -76,6 +91,8 @@ export function classifyLesson(text: string): Lesson | undefined {
   }
   const [first, second] = [...scores].sort((a, b) => b[1] - a[1])
   if (first[1] >= 0.63 && first[1] - second[1] > 0.07) return first[0]
+  if (/\b(earned|earnings so far|so far|total|open|overdue|due|outstanding|copy|password|login|logout|approved|verified|rejected|suspended|already paid|paid me|my earnings|my commissions|my tasks|my follow ups|my products|my sales|my clicks|my links)\b/.test(words)) return
+  return predict(words)
 }
 
 export function coach(text: string, context: TonyContext, product?: NonNullable<TonyContext['products']>[number]) {

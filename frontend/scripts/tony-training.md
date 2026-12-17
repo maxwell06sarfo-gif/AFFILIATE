@@ -1,5 +1,13 @@
 # Ask Tony training notes
 
+## Offline coaching model
+
+From frontend on Node 24 run `node scripts/tony-fit.mjs` to regenerate the sparse weights. The model uses 24 passes of multiclass logistic regression on 2,160 synthetic questions across 18 topics. Each topic combines 10 openings with 12 subjects. These correlated variations are useful for routing but cannot establish general reasoning ability. The model supplements the nearest-example classifier described below.
+
+Run `node scripts/tony-blind.mjs` with commit 8ef3eaa available locally. The first held-out comparison matched 7/54 topics before and 39/54 after training. Controls correctly left to the Hub fell from 10/10 to 9/10. The chat now handles inbox requests before coaching. The classifier benchmark intentionally excludes that fix. No evaluation prompt exactly matched a generated training question. This is a small, authored domain test, not a comparison with a general language model.
+
+Run `node scripts/tony-context-check.mjs` for conversation tests. Use new independent prompts for future model comparisons.
+
 Tony fits a local nearest-example classifier when the module loads. It compares weighted word and character trigrams with cosine similarity. Ambiguous questions fall through to the existing Hub assistant. Authored guidance uses available dashboard records and recent product references. No chat history is uploaded for training.
 
 ## Rebuilding
