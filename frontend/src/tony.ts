@@ -1,6 +1,7 @@
 import type { HubCommission, HubDashboard, HubProduct, HubResource } from './hub-types'
 import { profitAnswer } from './tony-profit'
 import { inferTopic } from './tony-intent'
+import { coach } from './tony-coach'
 
 type Task = Pick<HubResource, 'title' | 'status'>
 type Product = Pick<HubProduct, 'name' | 'description' | 'priceMinor' | 'currency' | 'hasPayhipMapping'>
@@ -19,7 +20,9 @@ export type TonyContext = {
 export type TonyTurn = { role: 'user' | 'assistant'; text: string }
 
 export const tonyPrompts = [
-  'Which link should I share?',
+  'How do I earn commission?',
+  'Plan my week',
+  'How can I improve my sales?',
   'How much have I earned?',
   'When am I paid?',
   'Which follow-ups are open?',
@@ -200,11 +203,22 @@ export function answerTony(question: string, context: TonyContext = {}, history:
     formatMoney(reference.amountMinor, reference.currency ?? context.dashboard?.currency ?? context.currency ?? 'GHS')
   }. ${states[reference.status].explain}`
 
+  const recentQuestions = [...history].reverse().filter(turn => turn.role === 'user').slice(0, 3)
+  const current = matchedProduct(text, context.products)
+  const product = current ?? (/\b(it|that|this|one|its)\b/.test(text)
+    ? recentQuestions.map(turn => matchedProduct(normalize(turn.text), context.products)).find(Boolean)
+    : undefined)
+  const query = current ? text.replace(normalize(current.name), '').trim() : text
+  if (product && /\b(price|cost|how much is)\b/.test(query)
+    && !/\b(high|expensive|objection|afford|complain|discount|too much|earn|commission)\b/.test(query)) {
+    return productsAnswer(context, product)
+  }
+  const suggestion = coach(query, context, product)
+  if (suggestion) return suggestion
   if (/^(mark|close|complete|delete|remove|create|add|send|approve|reject|pay|update|cancel)\b/.test(text)) {
     return 'I can explain the steps and read the details shared with this chat. Use the matching Hub page to make a change or send a message.'
   }
 
-  const product = matchedProduct(text, context.products)
   if (product && /\b(about|price|cost|details|tell|recommend|what|how much)\b/.test(text)) return productsAnswer(context, product)
 
   const askedAmounts = /\b(how much|amount|total|balance|what have i earned)\b/.test(text)

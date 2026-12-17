@@ -188,7 +188,7 @@ export function AgentDesk({ profile, token, admin, onAccessChanged }: {
         {section === 'Messages' && <ResourcePane key="message" token={token} kind="message" />}
         {section === 'Follow-ups' && <ResourcePane key="followup" token={token} kind="followup" />}
         <div hidden={section !== 'Ask Tony'}>
-          <TonyChat key={profile.id} context={{
+          <TonyChat key={profile.id} sections={sections} navigate={go} context={{
             dashboard,
             products: productsLoaded ? products : undefined,
             commissions: commissionsLoaded ? commissions : undefined,

@@ -9,7 +9,13 @@ const questionLimit = 600
 const turnLimit = 40
 type ChatTurn = TonyTurn & { id: number }
 
-export function TonyChat({ context }: { context: TonyContext }) {
+type ChatProps<T extends string> = {
+  context: TonyContext
+  sections: readonly { label: T }[]
+  navigate: (section: T) => void
+}
+
+export function TonyChat<T extends string>({ context, sections, navigate }: ChatProps<T>) {
   const [turns, setTurns] = useState<ChatTurn[]>([])
   const [draft, setDraft] = useState('')
   const nextId = useRef(0)
@@ -46,6 +52,11 @@ export function TonyChat({ context }: { context: TonyContext }) {
     input.current?.focus()
   }
 
+  const lastAnswer = turns.at(-1)?.text ?? ''
+  const shortcuts = sections.filter(({ label }) =>
+    label !== 'Ask Tony' && new RegExp('\\b' + label + '\\b').test(lastAnswer)
+  )
+
   return <section className="panel tony-chat" aria-label="Ask Tony">
     <div className="tony-toolbar">
       <div className="tony-identity"><span className="tony-avatar" aria-hidden="true">T</span><strong>Tony</strong></div>
@@ -62,6 +73,10 @@ export function TonyChat({ context }: { context: TonyContext }) {
       </div>)}
     </div>
     <div className="tony-footer">
+      {shortcuts.length > 0 && <div className="tony-prompts" aria-label="Related pages">
+        {shortcuts.map(({ label }) => <button key={label} className="button secondary" type="button"
+          onClick={() => navigate(label)}>Open {label} <ArrowUpRight size={15} /></button>)}
+      </div>}
       {!turns.length && <div className="tony-prompts" aria-label="Suggested questions">
         {tonyPrompts.map((prompt) => <button className="button secondary" type="button" key={prompt} onClick={() => ask(prompt, false)}>{prompt}</button>)}
       </div>}

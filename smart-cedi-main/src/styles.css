@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Syne", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
 
   --color-ink: #070806;
   --color-ink-soft: #10140f;
@@ -43,8 +43,9 @@
   h3,
   h4 {
     font-family: var(--font-display);
-    line-height: 1.08;
-    letter-spacing: -0.03em;
+    line-height: 1.13;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
   }
 
   button:not(:disabled),
